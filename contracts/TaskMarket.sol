@@ -18,6 +18,9 @@ contract TaskMarket {
     address public freelancer;
     address public resolver;
     string public description;
+    string public requirements; // Criterios de aceptación del trabajo
+    string public deliverables; // Entregables esperados
+    string public workSubmission; // URL o descripción del trabajo entregado
     bool public wasSuccessful;
     
     // Reward System
@@ -39,10 +42,11 @@ contract TaskMarket {
     // Events
     event TaskCreated(address indexed client, string description, uint256 rewardAmount);
     event TaskAccepted(address indexed freelancer);
-    event WorkSubmitted(address indexed freelancer);
+    event WorkSubmitted(address indexed freelancer, string workUrl);
     event TaskResolved(bool wasSuccessful, address indexed winner);
     event MarketFunded(address indexed client, uint256 amount);
     event TokensPurchased(address indexed buyer, bool isSuccess, uint256 amountSpent, uint256 tokensReceived);
+    event TokensSold(address indexed seller, bool isSuccess, uint256 tokensSold, uint256 amountReceived);
     event WinningsRedeemed(address indexed user, uint256 amount);
     
     modifier onlyClient() {
@@ -69,6 +73,8 @@ contract TaskMarket {
      * @dev Constructor creates a new task market
      * @param _client Address of the client who created the task
      * @param _description Task description
+     * @param _requirements Acceptance criteria for the task
+     * @param _deliverables Expected deliverables
      * @param _resolver Address that can resolve the task outcome
      * @param _rewardToken ERC20 token used for rewards (e.g., USDC)
      * @param _rewardAmount Amount of reward tokens for task completion
@@ -76,6 +82,8 @@ contract TaskMarket {
     constructor(
         address _client,
         string memory _description,
+        string memory _requirements,
+        string memory _deliverables,
         address _resolver,
         address _rewardToken,
         uint256 _rewardAmount
@@ -87,6 +95,8 @@ contract TaskMarket {
         
         client = _client;
         description = _description;
+        requirements = _requirements;
+        deliverables = _deliverables;
         resolver = _resolver;
         rewardToken = _rewardToken;
         rewardAmount = _rewardAmount;
@@ -137,10 +147,13 @@ contract TaskMarket {
     
     /**
      * @dev Freelancer submits completed work
+     * @param _workUrl URL or description of the completed work
      */
-    function submitWork() external onlyFreelancer inState(State.WorkInProgress) {
+    function submitWork(string memory _workUrl) external onlyFreelancer inState(State.WorkInProgress) {
+        require(bytes(_workUrl).length > 0, "TaskMarket: Work URL cannot be empty");
+        workSubmission = _workUrl;
         currentState = State.Submitted;
-        emit WorkSubmitted(msg.sender);
+        emit WorkSubmitted(msg.sender, _workUrl);
     }
     
     /**
@@ -210,6 +223,60 @@ contract TaskMarket {
     }
     
     /**
+     * @dev Sell SUCCESS tokens back to the market
+     * @param tokensToSell Amount of SUCCESS tokens to sell
+     */
+    function sellSuccess(uint256 tokensToSell) external inState(State.WorkInProgress) {
+        require(tokensToSell > 0, "TaskMarket: Amount must be positive");
+        require(successToken.balanceOf(msg.sender) >= tokensToSell, "TaskMarket: Insufficient balance");
+        
+        // Calculate payout using AMM formula
+        uint256 payout = _calculateTokenSellPrice(tokensToSell, true);
+        require(payout > 0, "TaskMarket: No payout available");
+        
+        // Burn the tokens
+        successToken.burn(msg.sender, tokensToSell);
+        
+        // Update pool state
+        uint256 k = successPool * failurePool;
+        successPool -= payout;
+        failurePool = k / successPool;
+        
+        // Transfer payout to seller
+        require(_transfer(rewardToken, msg.sender, payout), 
+                "TaskMarket: Failed to transfer payout");
+        
+        emit TokensSold(msg.sender, true, tokensToSell, payout);
+    }
+    
+    /**
+     * @dev Sell FAILURE tokens back to the market
+     * @param tokensToSell Amount of FAILURE tokens to sell
+     */
+    function sellFailure(uint256 tokensToSell) external inState(State.WorkInProgress) {
+        require(tokensToSell > 0, "TaskMarket: Amount must be positive");
+        require(failureToken.balanceOf(msg.sender) >= tokensToSell, "TaskMarket: Insufficient balance");
+        
+        // Calculate payout using AMM formula
+        uint256 payout = _calculateTokenSellPrice(tokensToSell, false);
+        require(payout > 0, "TaskMarket: No payout available");
+        
+        // Burn the tokens
+        failureToken.burn(msg.sender, tokensToSell);
+        
+        // Update pool state
+        uint256 k = successPool * failurePool;
+        failurePool -= payout;
+        successPool = k / failurePool;
+        
+        // Transfer payout to seller
+        require(_transfer(rewardToken, msg.sender, payout), 
+                "TaskMarket: Failed to transfer payout");
+        
+        emit TokensSold(msg.sender, false, tokensToSell, payout);
+    }
+    
+    /**
      * @dev Redeem winning tokens for reward tokens after market resolution
      */
     function redeemWinnings() external inState(State.Resolved) {
@@ -270,6 +337,50 @@ contract TaskMarket {
     function calculateTokensToMint(uint256 amountToSpend, bool isSuccess) 
         external view returns (uint256 tokensToMint) {
         return _calculateTokensToMint(amountToSpend, isSuccess);
+    }
+    
+    /**
+     * @dev Calculate sell price for tokens
+     * @param tokensToSell Amount of tokens to sell
+     * @param isSuccess Whether selling SUCCESS or FAILURE tokens
+     * @return payout Amount of reward tokens to receive
+     */
+    function calculateTokenSellPrice(uint256 tokensToSell, bool isSuccess) 
+        external view returns (uint256 payout) {
+        return _calculateTokenSellPrice(tokensToSell, isSuccess);
+    }
+    
+    /**
+     * @dev Internal function to calculate sell price
+     * @param tokensToSell Amount of tokens to sell
+     * @param isSuccess Whether selling SUCCESS or FAILURE tokens
+     * @return payout Amount of reward tokens to receive
+     */
+    function _calculateTokenSellPrice(uint256 tokensToSell, bool isSuccess)
+        internal view returns (uint256 payout) {
+        
+        if (isSuccess) {
+            // When selling SUCCESS tokens, we decrease successPool and increase failurePool
+            // k = successPool * failurePool must remain constant
+            // newFailurePool = failurePool + tokensToSell (tokens are re-added to opposite pool)
+            // newSuccessPool = k / newFailurePool
+            // payout = successPool - newSuccessPool
+            
+            uint256 k = successPool * failurePool;
+            uint256 newFailurePool = failurePool + tokensToSell;
+            uint256 newSuccessPool = k / newFailurePool;
+            
+            payout = successPool > newSuccessPool ? successPool - newSuccessPool : 0;
+        } else {
+            // Similar logic for FAILURE tokens
+            uint256 k = successPool * failurePool;
+            uint256 newSuccessPool = successPool + tokensToSell;
+            uint256 newFailurePool = k / newSuccessPool;
+            
+            payout = failurePool > newFailurePool ? failurePool - newFailurePool : 0;
+        }
+        
+        return payout;
     }
     
     /**

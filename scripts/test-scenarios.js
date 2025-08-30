@@ -2,8 +2,8 @@ const { ethers } = require("hardhat");
 
 // Direcciones de los contratos desplegados
 const ADDRESSES = {
-  MarketFactory: "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
-  TestToken: "0x67d269191c92Caf3cD7723F116c85e6E9bf55933"
+  MarketFactory: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  TestToken: "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"
 };
 
 async function main() {
@@ -54,6 +54,8 @@ async function main() {
       try {
         const tx = await marketFactory.connect(client).createMarket(
           market.description,
+          "Requisitos: Código limpio, documentado, tests incluidos",
+          "Entregables: Código fuente, documentación, demo funcional",
           resolver.address,
           ADDRESSES.TestToken,
           rewardAmount
@@ -163,7 +165,7 @@ async function main() {
         const taskMarket = TaskMarket.attach(activeMarkets[0].address);
         
         // Freelancer entrega trabajo
-        let tx = await taskMarket.connect(freelancer).submitWork();
+        let tx = await taskMarket.connect(freelancer).submitWork("https://github.com/freelancer/proyecto-demo");
         await tx.wait();
         console.log("📝 Trabajo entregado");
         
@@ -197,7 +199,7 @@ async function main() {
         const taskMarket = TaskMarket.attach(activeMarkets[1].address);
         
         // Freelancer entrega trabajo (simulamos que no cumple requisitos)
-        let tx = await taskMarket.connect(freelancer).submitWork();
+        let tx = await taskMarket.connect(freelancer).submitWork("https://github.com/freelancer/proyecto-demo");
         await tx.wait();
         console.log("📝 Trabajo entregado (no cumple requisitos)");
         

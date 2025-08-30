@@ -1,9 +1,8 @@
-# 🎉 Resumen de Despliegue - Labora
+# 🎉 Resumen de Despliegue - Labora v2.0
 
+## ✅ **Estado Actual: COMPLETAMENTE FUNCIONAL CON NUEVAS CARACTERÍSTICAS**
 
-## ✅ **Estado Actual: COMPLETAMENTE FUNCIONAL**
-
-Tu plataforma Labora está **100% operativa** con todas las funcionalidades implementadas.
+Tu plataforma Labora está **100% operativa** con todas las funcionalidades críticas implementadas.
 
 ---
 
@@ -25,8 +24,8 @@ Tu plataforma Labora está **100% operativa** con todas las funcionalidades impl
 
 | Contrato | Dirección | Estado |
 |----------|-----------|---------|
-| **MarketFactory** | `0xa513E6E4b8f2a923D98304ec87F64353C4D5C853` | ✅ Activo |
-| **TestERC20 (TUSDC)** | `0x8A791620dd6260079BF849Dc5567aDC3F2FdC318` | ✅ Activo |
+| **MarketFactory** | `0x5FbDB2315678afecb367f032d93F642f64180aa3` | ✅ Activo |
+| **TestERC20 (TUSDC)** | `0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0` | ✅ Activo |
 
 ---
 
@@ -43,65 +42,107 @@ Tu plataforma Labora está **100% operativa** con todas las funcionalidades impl
 
 ---
 
-## 📊 **Mercados de Prueba Creados**
+## 🆕 **Nuevas Funcionalidades Implementadas**
 
-| ID | Descripción | Recompensa | Estado | Trading |
-|----|-------------|------------|--------|---------|
-| **0** | Desarrollar frontend para Labora | 1,000 TUSDC | ✅ Resuelto (Exitoso) | ❌ Finalizado |
-| **1** | Desarrollar sistema de autenticación Web3 | 1,000 TUSDC | ✅ Resuelto (Exitoso) | ❌ Finalizado |
-| **2** | Desarrollar API REST para e-commerce | 2,000 TUSDC | ✅ Resuelto (Exitoso) | ❌ Finalizado |
-| **3** | Diseñar logo y branding completo | 800 TUSDC | ✅ Resuelto (Fallido) | ❌ Finalizado |
-| **4** | Optimizar base de datos MySQL | 1,500 TUSDC | 🟡 Abierto | ✅ Disponible |
+### ✅ **Funcionalidades Críticas**
+- [x] **submitWork()** - Freelancer entrega trabajo con URL/descripción
+- [x] **resolveMarket()** - Resolver decide resultado basado en criterios
+- [x] **redeemWinnings()** - Reclamar ganancias después de resolución
+- [x] **sellTokens()** - Vender tokens SUCCESS/FAILURE en cualquier momento
+- [x] **Visualización de ganancias** - Ver ganancias potenciales en tiempo real
 
----
+### ✅ **Mejoras en Criterios de Trabajo**
+- [x] **Requisitos específicos** - Cliente define criterios de aceptación
+- [x] **Entregables claros** - Lista de lo que se espera recibir
+- [x] **Evaluación objetiva** - Resolver compara requisitos vs entregables
 
-## 🚀 **Funcionalidades Probadas**
-
-### ✅ **Core Features**
-- [x] Creación de mercados por clientes
-- [x] Financiamiento de mercados
-- [x] Aceptación de tareas por freelancers
-- [x] Trading AMM de tokens SUCCESS/FAILURE
-- [x] Precios dinámicos en tiempo real
-- [x] Resolución de mercados por resolvers
-- [x] Pagos automáticos a ganadores
-- [x] Múltiples estados de mercado
-
-### ✅ **Interfaz de Usuario**
-- [x] Selector de roles intuitivo
-- [x] Dashboard de mercados
-- [x] Formulario de creación de mercados
-- [x] Botones de trading
-- [x] Visualización de precios en tiempo real
-- [x] Gestión de balances
-- [x] Diseño responsive y moderno
-
-### ✅ **Casos de Uso Probados**
-- [x] Mercado exitoso completo
-- [x] Mercado fallido completo
-- [x] Trading intensivo múltiple
-- [x] Cambio de roles
-- [x] Múltiples mercados simultáneos
+### ✅ **Trading Avanzado**
+- [x] **Compra de tokens** - Invertir en SUCCESS/FAILURE
+- [x] **Venta de tokens** - Realizar ganancias en cualquier momento
+- [x] **Precios dinámicos** - AMM actualiza precios en tiempo real
+- [x] **Balances visibles** - Ver tokens propios y ganancias potenciales
 
 ---
 
-## 🎯 **Métricas de Éxito**
+## 🎮 **Cómo Probar las Nuevas Funcionalidades**
 
-### 📈 **Trading Verificado**
-- **Trades Exitosos**: 8+ transacciones
-- **Precios Dinámicos**: ✅ Funcionando
-- **AMM Algorithm**: ✅ Operativo
-- **Liquidez**: ✅ Suficiente
+### 🚀 **Flujo Completo de Prueba**
 
-### 💰 **Pagos Verificados**
-- **Freelancer Payments**: ✅ 2,000+ TUSDC pagados
-- **Trader Winnings**: ✅ 1,000+ TUSDC ganados
-- **Client Refunds**: ✅ 800 TUSDC devueltos
+#### 1. **Crear Mercado con Criterios**
+1. Selecciona cuenta **CLIENT**
+2. Crea nuevo mercado con:
+   - Descripción: "Desarrollar API REST"
+   - Requisitos: "1. Endpoints CRUD\n2. Autenticación JWT\n3. Tests unitarios"
+   - Entregables: "- Código fuente\n- Documentación\n- Demo funcional"
+   - Recompensa: 2000 TUSDC
+   - Resolver: Selecciona RESOLVER
 
-### ⚡ **Performance**
-- **Tiempo de Transacción**: ~1-2 segundos
-- **Carga de Frontend**: ~3-5 segundos
-- **Respuesta de Contratos**: ✅ Inmediata
+#### 2. **Financiar y Aceptar**
+1. **CLIENT** financia el mercado
+2. Cambia a cuenta **FREELANCER**
+3. Acepta la tarea
+
+#### 3. **Trading Intensivo**
+1. Cambia a cualquier cuenta
+2. Compra tokens SUCCESS (ej: 500 TUSDC)
+3. Observa cómo cambian los precios
+4. Compra tokens FAILURE (ej: 300 TUSDC)
+5. Ve tus balances de tokens
+6. Calcula ganancias potenciales
+
+#### 4. **Vender Tokens (NUEVO)**
+1. Usa el botón "Vender SUCCESS" o "Vender FAILURE"
+2. Especifica cantidad a vender
+3. Recibe TUSDC inmediatamente
+4. Observa cómo cambian los precios
+
+#### 5. **Entregar Trabajo (NUEVO)**
+1. Cambia a cuenta **FREELANCER**
+2. Haz clic en "Entregar Trabajo"
+3. Proporciona URL: "https://github.com/mi-proyecto/api-rest"
+4. El mercado pasa a estado "Entregado"
+
+#### 6. **Resolver Mercado (NUEVO)**
+1. Cambia a cuenta **RESOLVER**
+2. Revisa requisitos vs entregables
+3. Haz clic en "Marcar como EXITOSO" o "Marcar como FALLIDO"
+4. El mercado se resuelve automáticamente
+
+#### 7. **Reclamar Ganancias (NUEVO)**
+1. Cambia a cuenta con tokens ganadores
+2. Haz clic en "Reclamar Ganancias"
+3. Recibe TUSDC automáticamente
+
+---
+
+## 🎯 **Casos de Prueba Específicos**
+
+### 📈 **Trading de Alto Volumen**
+```bash
+# Comprar SUCCESS cuando precio es bajo
+- Invertir 1000 TUSDC en SUCCESS al 30%
+- Precio sube a 70%
+- Vender tokens por 2000+ TUSDC
+- Ganancia: 100%+
+```
+
+### 💰 **Venta Anticipada**
+```bash
+# Comprar y vender rápidamente
+- Comprar SUCCESS por 500 TUSDC
+- Precio sube 10%
+- Vender inmediatamente
+- Ganancia rápida: 50+ TUSDC
+```
+
+### ⚖️ **Resolución Objetiva**
+```bash
+# Resolver basado en criterios
+- Revisar requisitos específicos
+- Comparar con entregables
+- Decisión basada en cumplimiento
+- No subjetividad
+```
 
 ---
 
@@ -136,57 +177,42 @@ npm run deploy:local
 
 ---
 
-## 🎮 **Cómo Empezar a Probar**
+## 🌟 **Logros Destacados v2.0**
 
-### 🚀 **Inicio Rápido**
-1. **Abre**: http://localhost:3000
-2. **Selecciona**: Rol "CLIENT" 
-3. **Crea**: Un nuevo mercado
-4. **Financia**: El mercado
-5. **Cambia**: A rol "FREELANCER"
-6. **Acepta**: La tarea
-7. **Cambia**: A cualquier rol
-8. **Tradea**: Tokens SUCCESS/FAILURE
-9. **Observa**: Cómo cambian los precios
+### 🏆 **Innovación Técnica Avanzada**
+- ✅ **Criterios Objetivos**: Sistema de requisitos y entregables
+- ✅ **Trading Bidireccional**: Compra y venta de tokens
+- ✅ **Ganancias en Tiempo Real**: Visualización de P&L
+- ✅ **Resolución Automatizada**: Pagos automáticos post-resolución
+- ✅ **AMM Completo**: Pricing dinámico con venta incluida
 
-### 📚 **Guía Completa**
-Lee el archivo `TEST_CASES.md` para casos de prueba detallados.
+### 🎨 **Experiencia de Usuario Mejorada**
+- ✅ **Criterios Claros**: Requisitos y entregables visibles
+- ✅ **Trading Intuitivo**: Botones de compra/venta
+- ✅ **Ganancias Visibles**: Balances y P&L en tiempo real
+- ✅ **Flujo Completo**: Desde creación hasta resolución
+- ✅ **Feedback Inmediato**: Precios y balances actualizados
 
----
-
-## 🌟 **Logros Destacados**
-
-### 🏆 **Innovación Técnica**
-- ✅ **Futarchy Implementation**: Primera plataforma de freelance con mercados de predicción
-- ✅ **AMM Integration**: Pricing dinámico basado en trading
-- ✅ **Multi-Role System**: Cliente, Freelancer, Resolver, Trader
-- ✅ **Real-time UI**: Interfaz que refleja estado blockchain en tiempo real
-
-### 🎨 **Experiencia de Usuario**
-- ✅ **One-Click Role Switching**: Cambio fluido entre roles
-- ✅ **Visual Price Discovery**: Porcentajes de éxito/fallo en tiempo real
-- ✅ **Intuitive Trading**: Compra de tokens con un click
-- ✅ **Modern Design**: Interfaz glassmorphism atractiva
-
-### ⚡ **Performance Técnico**
-- ✅ **Gas Optimized**: Contratos eficientes
+### ⚡ **Performance Técnico Avanzado**
+- ✅ **Gas Optimized**: Contratos eficientes con nuevas funciones
 - ✅ **Type Safe**: Frontend TypeScript completo
 - ✅ **Error Handling**: Manejo robusto de errores
 - ✅ **Scalable Architecture**: Fácil de extender
+- ✅ **Real-time Updates**: UI sincronizada con blockchain
 
 ---
 
-## 🚀 **¡Listo para Demo!**
+## 🚀 **¡Listo para Demo Avanzada!**
 
-Tu plataforma Labora está **completamente funcional** y lista para:
+Tu plataforma Labora v2.0 está **completamente funcional** y lista para:
 
-- ✅ **Demostraciones en vivo**
-- ✅ **Presentaciones a inversores**  
-- ✅ **Pruebas de usuario**
-- ✅ **Desarrollo adicional**
+- ✅ **Demostraciones en vivo con trading real**
+- ✅ **Presentaciones a inversores con casos de uso completos**  
+- ✅ **Pruebas de usuario con flujo completo**
+- ✅ **Desarrollo adicional con base sólida**
 
-**¡Felicidades! Has construido una plataforma revolucionaria que combina freelancing con mercados de predicción de manera exitosa!** 🎉
+**¡Felicidades! Has construido una plataforma revolucionaria que combina freelancing con mercados de predicción avanzados de manera exitosa!** 🎉
 
 ---
 
-*Documentación generada automáticamente - Labora v1.0*
+*Documentación generada automáticamente - Labora v2.0*

@@ -2,8 +2,8 @@ const { ethers } = require("hardhat");
 
 // Direcciones de los contratos desplegados (actualizar después del despliegue)
 const ADDRESSES = {
-  MarketFactory: "0xa513E6E4b8f2a923D98304ec87F64353C4D5C853", // MarketFactory desplegado
-  TestToken: "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318"      // TestERC20 desplegado
+  MarketFactory: "0x5FbDB2315678afecb367f032d93F642f64180aa3", // MarketFactory desplegado
+  TestToken: "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"      // TestERC20 desplegado
 };
 
 async function main() {
@@ -58,6 +58,8 @@ async function main() {
     
     tx = await marketFactory.connect(client).createMarket(
       "Desarrollar sistema de autenticación Web3",
+      "1. Implementar login con MetaMask\n2. Gestión de sesiones\n3. Manejo de errores\n4. Documentación completa",
+      "- Código fuente completo\n- Tests unitarios\n- Demo funcional\n- README con instrucciones",
       resolver.address,
       ADDRESSES.TestToken,
       rewardAmount
@@ -124,7 +126,7 @@ async function main() {
 
       // 8. Simular entrega de trabajo
       console.log("\n📝 Freelancer entrega el trabajo...");
-      tx = await taskMarket.connect(freelancer).submitWork();
+      tx = await taskMarket.connect(freelancer).submitWork("https://github.com/freelancer/auth-web3-demo");
       await tx.wait();
       console.log("✅ Trabajo entregado");
 

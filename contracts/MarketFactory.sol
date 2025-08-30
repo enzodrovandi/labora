@@ -87,6 +87,8 @@ contract MarketFactory {
     /**
      * @dev Creates a new TaskMarket instance
      * @param _description Task description
+     * @param _requirements Acceptance criteria for the task
+     * @param _deliverables Expected deliverables
      * @param _resolver Address that will resolve the task outcome
      * @param _rewardToken ERC20 token used for rewards
      * @param _rewardAmount Amount of reward tokens for task completion
@@ -95,6 +97,8 @@ contract MarketFactory {
      */
     function createMarket(
         string memory _description,
+        string memory _requirements,
+        string memory _deliverables,
         address _resolver,
         address _rewardToken,
         uint256 _rewardAmount
@@ -111,6 +115,8 @@ contract MarketFactory {
         TaskMarket newMarket = new TaskMarket(
             msg.sender, // client address
             _description,
+            _requirements,
+            _deliverables,
             _resolver,
             _rewardToken,
             _rewardAmount

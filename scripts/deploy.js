@@ -86,6 +86,8 @@ async function main() {
       try {
         const exampleMarketTx = await marketFactory.createMarket(
           "Desarrollar frontend para Labora - Tarea de ejemplo",
+          "1. Interfaz React moderna\n2. Integración con Web3\n3. Responsive design\n4. Tests E2E",
+          "- Aplicación React completa\n- Componentes reutilizables\n- Documentación técnica\n- Demo en vivo",
           deployer.address, // resolver
           testTokenAddress, // rewardToken
           ethers.parseUnits("1000", 6) // 1000 TUSDC (6 decimals)
