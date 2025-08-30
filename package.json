@@ -1,0 +1,46 @@
+{
+  "name": "labora-contracts",
+  "version": "1.0.0",
+  "description": "Smart contracts for Labora - A futarchy-based freelance platform",
+  "main": "index.js",
+  "scripts": {
+    "compile": "npx hardhat compile",
+    "test": "npx hardhat test",
+    "deploy:local": "npx hardhat run scripts/deploy.js --network localhost",
+    "deploy:sepolia": "npx hardhat run scripts/deploy.js --network sepolia",
+    "deploy:polygon": "npx hardhat run scripts/deploy.js --network polygon",
+    "deploy:arbitrum": "npx hardhat run scripts/deploy.js --network arbitrum",
+    "interact:local": "npx hardhat run scripts/interact.js --network localhost",
+    "interact:sepolia": "npx hardhat run scripts/interact.js --network sepolia",
+    "node": "npx hardhat node",
+    "clean": "npx hardhat clean",
+    "size": "npx hardhat size-contracts",
+    "coverage": "npx hardhat coverage",
+    "verify:sepolia": "npx hardhat verify --network sepolia",
+    "gas-report": "REPORT_GAS=true npx hardhat test"
+  },
+  "keywords": [
+    "blockchain",
+    "ethereum",
+    "solidity",
+    "defi",
+    "prediction-markets",
+    "futarchy",
+    "freelance",
+    "web3"
+  ],
+  "author": "Labora Team",
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "@nomicfoundation/hardhat-verify": "^2.0.0",
+    "@openzeppelin/contracts": "^5.0.0",
+    "dotenv": "^16.3.1",
+    "hardhat": "^2.19.0",
+    "hardhat-contract-sizer": "^2.10.0",
+    "hardhat-gas-reporter": "^1.0.9"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.0"
+  }
+}
