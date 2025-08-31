@@ -30,27 +30,29 @@ import MarketFactoryABI from "@/lib/abis/MarketFactory.json"
 import TaskMarketABI from "@/lib/abis/TaskMarket.json"
 import TestERC20ABI from "@/lib/abis/TestERC20.json"
 
-interface Market {
-  id: number
-  address: string
-  client: string
-  resolver: string
-  description: string
-  requirements: string
-  deliverables: string
-  rewardAmount: string
-  state: number
-  successPrice: number
-  failurePrice: number
-  successBalance?: string
-  failureBalance?: string
-  successPotentialValue?: string
-  failurePotentialValue?: string
-  totalInvested?: string
-  currentValue?: string
-  pnl?: string
-  pnlPercentage?: string
-}
+ interface Market {
+   id: number
+   address: string
+   client: string
+   resolver: string
+   freelancer: string
+   description: string
+   requirements: string
+   deliverables: string
+   rewardAmount: string
+   state: number
+   successPrice: number
+   failurePrice: number
+   isFunded: boolean
+   successBalance?: string
+   failureBalance?: string
+   successPotentialValue?: string
+   failurePotentialValue?: string
+   totalInvested?: string
+   currentValue?: string
+   pnl?: string
+   pnlPercentage?: string
+ }
 
 declare global {
   interface Window {
@@ -67,6 +69,7 @@ export default function LaboraApp() {
   const [loading, setLoading] = useState(false)
   const [isConnected, setIsConnected] = useState(false)
   const [networkCorrect, setNetworkCorrect] = useState(false)
+  const [canClaimMap, setCanClaimMap] = useState<{[key: string]: boolean}>({})
 
   const [newMarketForm, setNewMarketForm] = useState({
     description: "",
@@ -120,7 +123,12 @@ export default function LaboraApp() {
       setIsConnected(true)
 
       await checkAndSwitchNetwork()
-      await updateBalance(address)
+      
+      // Cargar balance inmediatamente después de conectar
+      console.log("Cargando balance para:", address)
+      await updateBalance(address, web3Provider)
+      
+      // Cargar mercados después del balance
       await loadMarkets()
     } catch (error: any) {
       console.error("Error conectando wallet:", error)
@@ -177,15 +185,28 @@ export default function LaboraApp() {
     }
   }
 
-  const updateBalance = async (address: string) => {
+  const updateBalance = async (address: string, customProvider?: ethers.BrowserProvider) => {
     try {
-      if (!provider) return
+      const providerToUse = customProvider || provider
+      if (!providerToUse) {
+        console.log("No hay provider disponible para actualizar balance")
+        return
+      }
 
-      const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, provider)
+      console.log("Actualizando balance para dirección:", address)
+      console.log("Dirección del token:", CONFIG.TOKENS.TUSDC.address)
+
+      const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, providerToUse)
       const balance = await tokenContract.balanceOf(address)
-      setBalance(ethers.formatUnits(balance, 6))
+      const balanceFormatted = ethers.formatUnits(balance, 6)
+      
+      console.log("Balance obtenido:", balance.toString())
+      console.log("Balance formateado:", balanceFormatted)
+      
+      setBalance(balanceFormatted)
     } catch (error) {
       console.error("Error obteniendo balance:", error)
+      setBalance("0")
     }
   }
 
@@ -198,8 +219,9 @@ export default function LaboraApp() {
       const marketCount = await marketFactory.marketCount()
       const newMarkets: Market[] = []
 
-      for (let i = 0; i < marketCount; i++) {
-        const marketInfo = await marketFactory.getMarketInfo(i)
+             for (let i = 0; i < marketCount; i++) {
+         console.log(`📊 Procesando mercado ${i}...`)
+         const marketInfo = await marketFactory.getMarketInfo(i)
         const taskMarket = new ethers.Contract(marketInfo.marketAddress, TaskMarketABI.abi, provider)
 
         const state = await taskMarket.currentState()
@@ -207,7 +229,14 @@ export default function LaboraApp() {
         const failurePrice = await taskMarket.getFailurePrice()
         const requirements = await taskMarket.requirements()
         const deliverables = await taskMarket.deliverables()
-        const marketResolver = await taskMarket.resolver()
+                 const marketResolver = await taskMarket.resolver()
+         const marketFreelancer = await taskMarket.freelancer()
+         
+         // Verificar si el mercado está fondeado
+         const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, provider)
+        const contractBalance = await tokenContract.balanceOf(marketInfo.marketAddress)
+        const rewardAmount = marketInfo.rewardAmount
+        const isFunded = contractBalance >= rewardAmount
 
         let successBalance = "0"
         let failureBalance = "0"
@@ -218,8 +247,15 @@ export default function LaboraApp() {
         let pnl = "0"
         let pnlPercentage = "0"
 
-        if (account && state === 1) {
+        if (account && (state === 0 || state === 1) && isFunded) {
           try {
+            console.log(`🔍 Verificando posiciones para mercado ${i} (${marketInfo.description})`)
+            console.log(`- Cuenta: ${account}`)
+            console.log(`- Estado: ${state}`)
+            console.log(`- ¿Fondeado?: ${isFunded}`)
+            console.log(`- Mercado ID: ${i}`)
+            console.log(`- Dirección del mercado: ${marketInfo.marketAddress}`)
+            
             const successToken = await taskMarket.successToken()
             const failureToken = await taskMarket.failureToken()
 
@@ -239,6 +275,10 @@ export default function LaboraApp() {
 
             successBalance = ethers.formatUnits(successBal, 18)
             failureBalance = ethers.formatUnits(failureBal, 18)
+            
+            console.log(`- SUCCESS Balance: ${successBalance} tokens`)
+            console.log(`- FAILURE Balance: ${failureBalance} tokens`)
+            console.log(`- ¿Tiene posiciones?: ${Number(successBalance) > 0 || Number(failureBalance) > 0 ? 'SÍ' : 'NO'}`)
 
             if (Number(successBalance) > 0) {
               const sellPrice = await taskMarket.calculateTokenSellPrice(ethers.parseUnits(successBalance, 18), true)
@@ -270,34 +310,47 @@ export default function LaboraApp() {
           }
         }
 
-        newMarkets.push({
-          id: i,
-          address: marketInfo.marketAddress,
-          client: marketInfo.client,
-          resolver: marketResolver,
-          description: marketInfo.description,
-          requirements,
-          deliverables,
-          rewardAmount: ethers.formatUnits(marketInfo.rewardAmount, 6),
-          state: Number(state),
-          successPrice: Number(successPrice),
-          failurePrice: Number(failurePrice),
-          successBalance,
-          failureBalance,
-          successPotentialValue,
-          failurePotentialValue,
-          totalInvested,
-          currentValue,
-          pnl,
-          pnlPercentage,
-        })
+                 newMarkets.push({
+           id: i,
+           address: marketInfo.marketAddress,
+           client: marketInfo.client,
+           resolver: marketResolver,
+           freelancer: marketFreelancer,
+           description: marketInfo.description,
+           requirements,
+           deliverables,
+           rewardAmount: ethers.formatUnits(marketInfo.rewardAmount, 6),
+           state: Number(state),
+           successPrice: Number(successPrice),
+           failurePrice: Number(failurePrice),
+           isFunded,
+           successBalance,
+           failureBalance,
+           successPotentialValue,
+           failurePotentialValue,
+           totalInvested,
+           currentValue,
+           pnl,
+           pnlPercentage,
+         })
       }
 
-      setMarkets(newMarkets)
-    } catch (error) {
-      console.error("Error cargando mercados:", error)
-    }
-  }
+             setMarkets(newMarkets)
+       
+       // Verificar qué mercados resueltos puede reclamar el usuario
+       if (account) {
+         const claimMap: {[key: string]: boolean} = {}
+         for (const market of newMarkets) {
+           if (market.state === 3) { // Solo verificar mercados resueltos
+             claimMap[market.address] = await canClaimWinnings(market.address)
+           }
+         }
+         setCanClaimMap(claimMap)
+       }
+     } catch (error) {
+       console.error("Error cargando mercados:", error)
+     }
+   }
 
   const getStateText = (state: number) => {
     const states = ["Abierto", "En Progreso", "Entregado", "Resuelto"]
@@ -313,6 +366,8 @@ export default function LaboraApp() {
       case 2:
         return <AlertCircle className="h-4 w-4" />
       case 3:
+        return <CheckCircle className="h-4 w-4" />
+      case 4:
         return <CheckCircle className="h-4 w-4" />
       default:
         return <Target className="h-4 w-4" />
@@ -419,6 +474,170 @@ export default function LaboraApp() {
       alert(`Error al comprar tokens: ${error?.message || error}`)
     }
     setLoading(false)
+  }
+
+  const fundMarket = async (marketAddress: string) => {
+    if (!signer) return
+
+    setLoading(true)
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, signer)
+      
+      // Obtener el rewardAmount del contrato
+      const rewardAmount = await taskMarket.rewardAmount()
+      
+      const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, signer)
+
+      // Aprobar la transferencia del rewardAmount completo
+      const approveTx = await tokenContract.approve(marketAddress, rewardAmount)
+      await approveTx.wait()
+
+      // Llamar fundMarket sin parámetros
+      const tx = await taskMarket.fundMarket()
+      await tx.wait()
+
+      alert("¡Mercado fondeado exitosamente!")
+
+      // Actualizar balance y mercados inmediatamente
+      await updateBalance(account)
+      await loadMarkets()
+      
+    } catch (error: any) {
+      console.error("Error fondeando mercado:", error)
+      alert(`Error al fondear mercado: ${error?.message || error}`)
+    }
+    setLoading(false)
+  }
+
+  const acceptTask = async (marketAddress: string) => {
+    if (!signer) return
+
+    setLoading(true)
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, signer)
+      const tx = await taskMarket.acceptTask()
+      await tx.wait()
+
+      alert("¡Tarea aceptada exitosamente!")
+
+      setTimeout(() => {
+        loadMarkets()
+      }, 1000)
+    } catch (error: any) {
+      console.error("Error aceptando tarea:", error)
+      alert(`Error al aceptar tarea: ${error?.message || error}`)
+    }
+    setLoading(false)
+  }
+
+  const submitWork = async (marketAddress: string, deliverables: string) => {
+    if (!signer || !deliverables) return
+
+    setLoading(true)
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, signer)
+      const tx = await taskMarket.submitWork(deliverables)
+      await tx.wait()
+
+      alert("¡Trabajo entregado exitosamente!")
+
+      setTimeout(() => {
+        loadMarkets()
+      }, 1000)
+    } catch (error: any) {
+      console.error("Error entregando trabajo:", error)
+      alert(`Error al entregar trabajo: ${error?.message || error}`)
+    }
+    setLoading(false)
+  }
+
+  const resolveMarket = async (marketAddress: string, wasSuccessful: boolean) => {
+    if (!signer) return
+
+    setLoading(true)
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, signer)
+      const tx = await taskMarket.resolveMarket(wasSuccessful)
+      await tx.wait()
+
+      alert(`¡Mercado resuelto como ${wasSuccessful ? "ÉXITO" : "FRACASO"}!`)
+
+      setTimeout(() => {
+        loadMarkets()
+      }, 1000)
+    } catch (error: any) {
+      console.error("Error resolviendo mercado:", error)
+      alert(`Error al resolver mercado: ${error?.message || error}`)
+    }
+    setLoading(false)
+  }
+
+  const claimWinnings = async (marketAddress: string) => {
+    if (!signer) return
+
+    setLoading(true)
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, signer)
+      const tx = await taskMarket.redeemWinnings()
+      await tx.wait()
+
+      alert("¡Ganancias reclamadas exitosamente!")
+
+      await updateBalance(account)
+      setTimeout(() => {
+        loadMarkets()
+      }, 1000)
+    } catch (error: any) {
+      console.error("Error reclamando ganancias:", error)
+      
+      // Manejar errores específicos de forma elegante
+      if (error?.message?.includes("No winnings to redeem")) {
+        alert("No tienes ganancias para reclamar. Solo los traders con tokens ganadores pueden reclamar ganancias adicionales.")
+      } else {
+        alert(`Error al reclamar ganancias: ${error?.message || error}`)
+      }
+    }
+    setLoading(false)
+  }
+
+  const canClaimWinnings = async (marketAddress: string) => {
+    if (!provider || !account) return false
+    
+    try {
+      const taskMarket = new ethers.Contract(marketAddress, TaskMarketABI.abi, provider)
+      
+      // Obtener tokens del usuario
+      const successToken = await taskMarket.successToken()
+      const failureToken = await taskMarket.failureToken()
+      
+      const SuccessTokenContract = new ethers.Contract(
+        successToken,
+        ["function balanceOf(address) view returns (uint256)"],
+        provider,
+      )
+      const FailureTokenContract = new ethers.Contract(
+        failureToken,
+        ["function balanceOf(address) view returns (uint256)"],
+        provider,
+      )
+      
+      const successBalance = await SuccessTokenContract.balanceOf(account)
+      const failureBalance = await FailureTokenContract.balanceOf(account)
+      
+      // Verificar si el usuario tiene tokens ganadores
+      const wasSuccessful = await taskMarket.wasSuccessful()
+      
+      if (wasSuccessful && Number(ethers.formatUnits(successBalance, 18)) > 0) {
+        return true // Tiene tokens SUCCESS y el proyecto fue exitoso
+      } else if (!wasSuccessful && Number(ethers.formatUnits(failureBalance, 18)) > 0) {
+        return true // Tiene tokens FAILURE y el proyecto falló
+      }
+      
+      return false
+    } catch (error) {
+      console.error("Error verificando si puede reclamar:", error)
+      return false
+    }
   }
 
   return (
@@ -736,9 +955,9 @@ export default function LaboraApp() {
                               </div>
                             )}
 
-                            {/* Position Summary */}
-                            {market.state === 1 &&
-                              (Number(market.successBalance) > 0 || Number(market.failureBalance) > 0) && (
+                                                         {/* Position Summary */}
+                             {(market.state === 0 || market.state === 1) && market.isFunded &&
+                               (Number(market.successBalance) > 0 || Number(market.failureBalance) > 0) && (
                                 <Card className="bg-muted/50">
                                   <CardHeader className="pb-3">
                                     <CardTitle className="text-sm flex items-center gap-2">
@@ -796,34 +1015,264 @@ export default function LaboraApp() {
 
                             {/* Actions */}
                             <div className="space-y-2">
-                              {market.state === 1 && (
-                                <div className="grid grid-cols-2 gap-2">
-                                  <Button
-                                    onClick={() => {
-                                      const amount = prompt("Cantidad a invertir en SUCCESS (TUSDC):")
-                                      if (amount) buyTokens(market.address, true, amount)
-                                    }}
-                                    disabled={loading}
-                                    className="gap-2"
-                                    variant="outline"
-                                  >
-                                    <TrendingUp className="h-4 w-4" />
-                                    Comprar SUCCESS
-                                  </Button>
-                                  <Button
-                                    onClick={() => {
-                                      const amount = prompt("Cantidad a invertir en FAILURE (TUSDC):")
-                                      if (amount) buyTokens(market.address, false, amount)
-                                    }}
-                                    disabled={loading}
-                                    className="gap-2"
-                                    variant="outline"
-                                  >
-                                    <TrendingDown className="h-4 w-4" />
-                                    Comprar FAILURE
-                                  </Button>
-                                </div>
+                                                             {/* Estado: Open (0) - Cliente puede fondear si no está fondeado */}
+                               {market.state === 0 && !market.isFunded && getAccountRole(account) === "client" && market.client.toLowerCase() === account.toLowerCase() && (
+                                 <Button
+                                   onClick={async () => {
+                                     if (confirm(`¿Estás seguro de que quieres fondear el mercado con ${market.rewardAmount} TUSDC?`)) {
+                                       await fundMarket(market.address)
+                                       // Forzar actualización inmediata
+                                       await loadMarkets()
+                                     }
+                                   }}
+                                   disabled={loading}
+                                   className="w-full gap-2"
+                                   variant="default"
+                                 >
+                                   <DollarSign className="h-4 w-4" />
+                                   Fondear Mercado ({market.rewardAmount} TUSDC)
+                                 </Button>
+                               )}
+
+                               {/* Estado: Open (0) - Mercado ya fondeado, mostrar mensaje */}
+                               {market.state === 0 && market.isFunded && getAccountRole(account) === "client" && market.client.toLowerCase() === account.toLowerCase() && (
+                                 <div className="w-full p-3 bg-green-50 border border-green-200 rounded-lg text-center">
+                                   <div className="flex items-center justify-center gap-2 text-green-700">
+                                     <CheckCircle className="h-4 w-4" />
+                                     <span className="font-medium">Mercado ya fondeado</span>
+                                   </div>
+                                   <p className="text-sm text-green-600 mt-1">
+                                     El mercado está listo para trading
+                                   </p>
+                                 </div>
+                               )}
+
+                                                             {/* Estado: Open (0) - Trading disponible para todos cuando está fondeado */}
+                               {market.state === 0 && market.isFunded && (
+                                 <>
+                                   <div className="grid grid-cols-2 gap-2">
+                                     <Button
+                                       onClick={() => {
+                                         const amount = prompt("Cantidad a invertir en SUCCESS (TUSDC):")
+                                         if (amount) buyTokens(market.address, true, amount)
+                                       }}
+                                       disabled={loading}
+                                       className="gap-2"
+                                       variant="outline"
+                                     >
+                                       <TrendingUp className="h-4 w-4" />
+                                       Comprar SUCCESS
+                                     </Button>
+                                     <Button
+                                       onClick={() => {
+                                         const amount = prompt("Cantidad a invertir en FAILURE (TUSDC):")
+                                         if (amount) buyTokens(market.address, false, amount)
+                                       }}
+                                       disabled={loading}
+                                       className="gap-2"
+                                       variant="outline"
+                                     >
+                                       <TrendingDown className="h-4 w-4" />
+                                       Comprar FAILURE
+                                     </Button>
+                                   </div>
+                                   
+                                   {/* Freelancer puede aceptar tarea (solo si no hay freelancer asignado) */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer === "0x0000000000000000000000000000000000000000" && (
+                                     <Button
+                                       onClick={() => acceptTask(market.address)}
+                                       disabled={loading}
+                                       className="w-full gap-2"
+                                       variant="default"
+                                     >
+                                       <Briefcase className="h-4 w-4" />
+                                       Aceptar Tarea
+                                     </Button>
+                                   )}
+                                   
+                                   {/* Freelancer asignado puede entregar trabajo (solo si no está en estado Submitted) */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
+                                     <Button
+                                       onClick={() => {
+                                         const deliverables = prompt("Describe los entregables completados:")
+                                         if (deliverables) submitWork(market.address, deliverables)
+                                       }}
+                                       disabled={loading}
+                                       className="w-full gap-2"
+                                       variant="default"
+                                     >
+                                       <CheckCircle className="h-4 w-4" />
+                                       Entregar Trabajo
+                                     </Button>
+                                   )}
+                                   
+                                   {/* Freelancer ya entregó trabajo - mostrar mensaje */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
+                                     <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
+                                       <div className="flex items-center justify-center gap-2 text-blue-700">
+                                         <CheckCircle className="h-4 w-4" />
+                                         <span className="font-medium">Trabajo ya entregado</span>
+                                       </div>
+                                       <p className="text-sm text-blue-600 mt-1">
+                                         Esperando resolución del resolver
+                                       </p>
+                                     </div>
+                                   )}
+                                 </>
+                               )}
+
+                               {/* Estado: WorkInProgress (1) - Trading disponible para todos */}
+                               {market.state === 1 && market.isFunded && (
+                                <>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <Button
+                                      onClick={() => {
+                                        const amount = prompt("Cantidad a invertir en SUCCESS (TUSDC):")
+                                        if (amount) buyTokens(market.address, true, amount)
+                                      }}
+                                      disabled={loading}
+                                      className="gap-2"
+                                      variant="outline"
+                                    >
+                                      <TrendingUp className="h-4 w-4" />
+                                      Comprar SUCCESS
+                                    </Button>
+                                    <Button
+                                      onClick={() => {
+                                        const amount = prompt("Cantidad a invertir en FAILURE (TUSDC):")
+                                        if (amount) buyTokens(market.address, false, amount)
+                                      }}
+                                      disabled={loading}
+                                      className="gap-2"
+                                      variant="outline"
+                                    >
+                                      <TrendingDown className="h-4 w-4" />
+                                      Comprar FAILURE
+                                    </Button>
+                                  </div>
+                                  
+                                                                     {/* Freelancer puede aceptar tarea (solo si no hay freelancer asignado) */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer === "0x0000000000000000000000000000000000000000" && (
+                                     <Button
+                                       onClick={() => acceptTask(market.address)}
+                                       disabled={loading}
+                                       className="w-full gap-2"
+                                       variant="default"
+                                     >
+                                       <Briefcase className="h-4 w-4" />
+                                       Aceptar Tarea
+                                     </Button>
+                                   )}
+                                   
+                                   {/* Freelancer asignado puede entregar trabajo (solo si no está en estado Submitted) */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
+                                     <Button
+                                       onClick={() => {
+                                         const deliverables = prompt("Describe los entregables completados:")
+                                         if (deliverables) submitWork(market.address, deliverables)
+                                       }}
+                                       disabled={loading}
+                                       className="w-full gap-2"
+                                       variant="default"
+                                     >
+                                       <CheckCircle className="h-4 w-4" />
+                                       Entregar Trabajo
+                                     </Button>
+                                   )}
+                                   
+                                   {/* Freelancer ya entregó trabajo - mostrar mensaje */}
+                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
+                                     <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
+                                       <div className="flex items-center justify-center gap-2 text-blue-700">
+                                         <CheckCircle className="h-4 w-4" />
+                                         <span className="font-medium">Trabajo ya entregado</span>
+                                       </div>
+                                       <p className="text-sm text-blue-600 mt-1">
+                                         Esperando resolución del resolver
+                                       </p>
+                                     </div>
+                                   )}
+                                </>
                               )}
+
+                                                             {/* Estado: Submitted (2) - Resolver puede resolver */}
+                               {market.state === 2 && getAccountRole(account) === "resolver" && (
+                                 <div className="grid grid-cols-2 gap-2">
+                                   <Button
+                                     onClick={() => resolveMarket(market.address, true)}
+                                     disabled={loading}
+                                     className="gap-2"
+                                     variant="default"
+                                   >
+                                     <CheckCircle className="h-4 w-4" />
+                                     Marcar Éxito
+                                   </Button>
+                                   <Button
+                                     onClick={() => resolveMarket(market.address, false)}
+                                     disabled={loading}
+                                     className="gap-2"
+                                     variant="destructive"
+                                   >
+                                     <AlertCircle className="h-4 w-4" />
+                                     Marcar Fracaso
+                                   </Button>
+                                 </div>
+                               )}
+
+                                                               {/* Estado: Resolved (3) - Ganadores pueden reclamar */}
+                                {market.state === 3 && (
+                                  <>
+                                    {/* Información sobre recompensas */}
+                                    <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg mb-2">
+                                      <div className="text-sm text-blue-700">
+                                        <div className="font-semibold mb-1">💰 Sistema de Recompensas:</div>
+                                        <div>• <strong>Freelancer:</strong> Recibe {market.rewardAmount} TUSDC automáticamente si el proyecto es exitoso</div>
+                                        <div>• <strong>Traders con tokens ganadores:</strong> Pueden reclamar ganancias adicionales</div>
+                                      </div>
+                                    </div>
+                                    
+                                    {/* Mensaje específico para freelancer */}
+                                    {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && (
+                                      <div className="w-full p-3 bg-green-50 border border-green-200 rounded-lg text-center mb-2">
+                                        <div className="flex items-center justify-center gap-2 text-green-700">
+                                          <CheckCircle className="h-4 w-4" />
+                                          <span className="font-medium">¡Recompensa Recibida!</span>
+                                        </div>
+                                        <p className="text-sm text-green-600 mt-1">
+                                          Ya recibiste {market.rewardAmount} TUSDC automáticamente
+                                        </p>
+                                      </div>
+                                    )}
+                                    
+                                    {/* Botón para reclamar ganancias de tokens */}
+                                    {canClaimMap[market.address] ? (
+                                      <Button
+                                        onClick={() => claimWinnings(market.address)}
+                                        disabled={loading}
+                                        className="w-full gap-2"
+                                        variant="default"
+                                      >
+                                        <DollarSign className="h-4 w-4" />
+                                        Reclamar Ganancias de Tokens
+                                      </Button>
+                                    ) : (
+                                      <div className="w-full p-3 bg-gray-50 border border-gray-200 rounded-lg text-center">
+                                        <div className="text-sm text-gray-600">
+                                          No tienes tokens ganadores para reclamar
+                                        </div>
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+
+                                                             {/* Debug info - Mostrar información del estado actual */}
+                               <div className="text-xs text-muted-foreground mt-2 p-2 bg-muted rounded">
+                                 <div>Estado: {market.state} - {getStateText(market.state)}</div>
+                                 <div>Tu rol: {getAccountRole(account)}</div>
+                                 <div>Cliente: {market.client.slice(0, 6)}...{market.client.slice(-4)}</div>
+                                 <div>Freelancer: {market.freelancer === "0x0000000000000000000000000000000000000000" ? "No asignado" : `${market.freelancer.slice(0, 6)}...${market.freelancer.slice(-4)}`}</div>
+                                 <div>Tu cuenta: {account.slice(0, 6)}...{account.slice(-4)}</div>
+                               </div>
                             </div>
                           </CardContent>
                         </Card>

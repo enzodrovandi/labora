@@ -2,8 +2,8 @@
 export const CONFIG = {
     // Direcciones de contratos (actualizar con las direcciones reales)
     CONTRACTS: {
-      MarketFactory: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-      TestToken: "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+      MarketFactory: "0x95401dc811bb5740090279Ba06cfA8fcF6113778",
+      TestToken: "0x70e0bA845a1A0F2DA3359C97E0285013525FFC49",
     },
   
     // Configuración de red
@@ -17,7 +17,7 @@ export const CONFIG = {
     // Configuración de tokens
     TOKENS: {
       TUSDC: {
-        address: "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+        address: "0x70e0bA845a1A0F2DA3359C97E0285013525FFC49",
         symbol: "TUSDC",
         decimals: 6,
         name: "Test USDC",
