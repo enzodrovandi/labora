@@ -10,8 +10,9 @@
         "settings": {
           "optimizer": {
             "enabled": true,
-            "runs": 200
+            "runs": 1
           },
+          "viaIR": true,
           "outputSelection": {
             "*": {
               "*": [
@@ -39,16 +40,17 @@
       ]
     },
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\TaskMarket.sol": {
-      "lastModificationDate": 1756613451856,
-      "contentHash": "13aa7f264662353828093fc10366b063",
+      "lastModificationDate": 1756595959726,
+      "contentHash": "5743892aa900d449e4ab10ec37441c2c",
       "sourceName": "contracts/TaskMarket.sol",
       "solcConfig": {
         "version": "0.8.19",
         "settings": {
           "optimizer": {
             "enabled": true,
-            "runs": 200
+            "runs": 1
           },
+          "viaIR": true,
           "outputSelection": {
             "*": {
               "*": [
@@ -66,8 +68,7 @@
         }
       },
       "imports": [
-        "./OutcomeToken.sol",
-        "@openzeppelin/contracts/token/ERC20/IERC20.sol"
+        "./OutcomeToken.sol"
       ],
       "versionPragmas": [
         "^0.8.19"
@@ -77,7 +78,7 @@
       ]
     },
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\OutcomeToken.sol": {
-      "lastModificationDate": 1756613451865,
+      "lastModificationDate": 1756617307310,
       "contentHash": "ebb94e13a92f87551eddf13450c36bc0",
       "sourceName": "contracts/OutcomeToken.sol",
       "solcConfig": {
@@ -85,8 +86,9 @@
         "settings": {
           "optimizer": {
             "enabled": true,
-            "runs": 200
+            "runs": 1
           },
+          "viaIR": true,
           "outputSelection": {
             "*": {
               "*": [
@@ -111,41 +113,6 @@
         "OutcomeToken"
       ]
     },
-    "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\TestERC20.sol": {
-      "lastModificationDate": 1756530643802,
-      "contentHash": "b203446772c36370084acd4dba98d8fb",
-      "sourceName": "contracts/TestERC20.sol",
-      "solcConfig": {
-        "version": "0.8.19",
-        "settings": {
-          "optimizer": {
-            "enabled": true,
-            "runs": 200
-          },
-          "outputSelection": {
-            "*": {
-              "*": [
-                "abi",
-                "evm.bytecode",
-                "evm.deployedBytecode",
-                "evm.methodIdentifiers",
-                "metadata"
-              ],
-              "": [
-                "ast"
-              ]
-            }
-          }
-        }
-      },
-      "imports": [],
-      "versionPragmas": [
-        "^0.8.19"
-      ],
-      "artifacts": [
-        "TestERC20"
-      ]
-    },
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\node_modules\\@openzeppelin\\contracts\\token\\ERC20\\IERC20.sol": {
       "lastModificationDate": 1756531969986,
       "contentHash": "9261adf6457863de3e9892f51317ec89",
@@ -155,8 +122,9 @@
         "settings": {
           "optimizer": {
             "enabled": true,
-            "runs": 200
+            "runs": 1
           },
+          "viaIR": true,
           "outputSelection": {
             "*": {
               "*": [
@@ -179,6 +147,42 @@
       ],
       "artifacts": [
         "IERC20"
+      ]
+    },
+    "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\TestERC20.sol": {
+      "lastModificationDate": 1756530643802,
+      "contentHash": "b203446772c36370084acd4dba98d8fb",
+      "sourceName": "contracts/TestERC20.sol",
+      "solcConfig": {
+        "version": "0.8.19",
+        "settings": {
+          "optimizer": {
+            "enabled": true,
+            "runs": 1
+          },
+          "viaIR": true,
+          "outputSelection": {
+            "*": {
+              "*": [
+                "abi",
+                "evm.bytecode",
+                "evm.deployedBytecode",
+                "evm.methodIdentifiers",
+                "metadata"
+              ],
+              "": [
+                "ast"
+              ]
+            }
+          }
+        }
+      },
+      "imports": [],
+      "versionPragmas": [
+        "^0.8.19"
+      ],
+      "artifacts": [
+        "TestERC20"
       ]
     }
   }

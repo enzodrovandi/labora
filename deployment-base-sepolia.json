@@ -1,0 +1,10 @@
+{
+  "network": "Base Sepolia",
+  "chainId": 84532,
+  "deploymentDate": "2024-12-20T00:00:00.000Z",
+  "contracts": {
+    "TestToken": "0x1159457d854749ad1A99Fc56836dA4CB8a78948b",
+    "MarketFactory": "0xAE32411201628Eab3f98BAB739b392730D1bd876"
+  },
+  "deployer": "0x384a2D100fea5b5C37C1f0FeaC747cf6aD953288"
+}

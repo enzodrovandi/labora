@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
+import { Portfolio } from "@/components/ui/Portfolio"
+import { TradingDashboard } from "@/components/ui/TradingDashboard"
 import {
   Wallet,
   RefreshCw,
@@ -29,6 +31,15 @@ import { CONFIG, TEST_ACCOUNTS } from "@/lib/config"
 import MarketFactoryABI from "@/lib/abis/MarketFactory.json"
 import TaskMarketABI from "@/lib/abis/TaskMarket.json"
 import TestERC20ABI from "@/lib/abis/TestERC20.json"
+
+// Hook para detectar si estamos en el cliente
+const useIsClient = () => {
+  const [isClient, setIsClient] = useState(false)
+  useEffect(() => {
+    setIsClient(true)
+  }, [])
+  return isClient
+}
 
  interface Market {
    id: number
@@ -54,6 +65,263 @@ import TestERC20ABI from "@/lib/abis/TestERC20.json"
    pnlPercentage?: string
  }
 
+ 
+// NUEVO: Interface para posiciones
+interface Position {
+    hasPosition: boolean;
+    successTokens: string;
+    failureTokens: string;
+    totalInvested: string;
+    currentValue: string;
+    pnl: string;
+    pnlPercentage: string;
+    averageSuccessPrice: number;
+    averageFailurePrice: number;
+    lastUpdated: number;
+ }
+
+ // NUEVO: Componente de PositionCard
+const PositionCard = ({ market, account, provider, onRefresh }: {
+    market: Market & { position?: Position },
+    account: string,
+    provider: any,
+    onRefresh: () => void
+  }) => {
+    const [position, setPosition] = useState<Position | null>(market.position || null);
+    const [isUpdating, setIsUpdating] = useState(false);
+  
+    const updatePosition = async () => {
+      if (!provider || !account || !market.isFunded) return;
+  
+      setIsUpdating(true);
+      try {
+        console.log("🔄 Actualizando posición para mercado:", market.id);
+        
+        const taskMarket = new ethers.Contract(market.address, TaskMarketABI.abi, provider);
+        
+        // Obtener balances de tokens
+        const successToken = await taskMarket.successToken();
+        const failureToken = await taskMarket.failureToken();
+        
+        const SuccessTokenContract = new ethers.Contract(
+          successToken,
+          ["function balanceOf(address) view returns (uint256)"],
+          provider
+        );
+        const FailureTokenContract = new ethers.Contract(
+          failureToken,
+          ["function balanceOf(address) view returns (uint256)"],
+          provider
+        );
+  
+        const successBalance = await SuccessTokenContract.balanceOf(account);
+        const failureBalance = await FailureTokenContract.balanceOf(account);
+  
+        const successTokens = ethers.formatUnits(successBalance, 6);
+        const failureTokens = ethers.formatUnits(failureBalance, 6);
+  
+        console.log(`💰 Balances - SUCCESS: ${successTokens}, FAILURE: ${failureTokens}`);
+  
+        // Solo continuar si hay tokens
+        if (Number(successTokens) === 0 && Number(failureTokens) === 0) {
+          setPosition(null);
+          return;
+        }
+  
+        // Calcular valores actuales
+        let successValue = 0;
+        let failureValue = 0;
+        
+        if (Number(successTokens) > 0) {
+          const sellPrice = await taskMarket.calculateTokenSellPrice(successBalance, true);
+          successValue = Number(ethers.formatUnits(sellPrice, 6));
+        }
+        
+        if (Number(failureTokens) > 0) {
+          const sellPrice = await taskMarket.calculateTokenSellPrice(failureBalance, false);
+          failureValue = Number(ethers.formatUnits(sellPrice, 6));
+        }
+  
+        const currentValue = successValue + failureValue;
+        
+        // Para P&L necesitamos estimar la inversión
+        // Usaremos precios promedio estimados
+        const avgPrice = 0.5; // 50% como estimación
+        const estimatedInvestment = (Number(successTokens) + Number(failureTokens)) * avgPrice;
+        
+        const pnl = currentValue - estimatedInvestment;
+        const pnlPercentage = estimatedInvestment > 0 ? (pnl / estimatedInvestment) * 100 : 0;
+  
+        const updatedPosition: Position = {
+          hasPosition: true,
+          successTokens,
+          failureTokens,
+          totalInvested: estimatedInvestment.toFixed(2),
+          currentValue: currentValue.toFixed(2),
+          pnl: pnl.toFixed(2),
+          pnlPercentage: pnlPercentage.toFixed(1),
+          averageSuccessPrice: avgPrice,
+          averageFailurePrice: avgPrice,
+          lastUpdated: Date.now()
+        };
+  
+        console.log("📊 Posición actualizada:", updatedPosition);
+        setPosition(updatedPosition);
+  
+      } catch (error) {
+        console.error("❌ Error actualizando posición:", error);
+      } finally {
+        setIsUpdating(false);
+      }
+    };
+
+    // Auto-actualizar cada 30 segundos
+  useEffect(() => {
+    if (account && provider && market.isFunded) {
+      updatePosition();
+      
+      const interval = setInterval(updatePosition, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [account, provider, market.isFunded]);
+
+  if (!position?.hasPosition) return null;
+
+  const getPnLColor = (pnl: string) => {
+    return Number(pnl) >= 0 ? 'text-green-600' : 'text-red-600';
+  };
+
+  const getPnLIcon = (pnl: string) => {
+    return Number(pnl) >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />;
+  };
+
+  return (
+    <Card className={`border-l-4 ${Number(position.pnl) >= 0 ? 'border-l-green-500' : 'border-l-red-500'} mb-4`}>
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between">
+          <div className="flex-1">
+            <CardTitle className="text-lg text-balance pr-4">{market.description}</CardTitle>
+            <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+              <Badge variant="outline">ID: {market.id}</Badge>
+              <Badge variant="secondary">{market.rewardAmount} TUSDC</Badge>
+              <Badge variant="default" className="bg-blue-500">Mi Posición</Badge>
+            </div>
+          </div>
+          <div className={`text-right ${getPnLColor(position.pnl)}`}>
+            <div className="flex items-center gap-1 justify-end">
+              {getPnLIcon(position.pnl)}
+              <span className="text-lg font-bold">
+                {Number(position.pnl) >= 0 ? '+' : ''}${position.pnl}
+              </span>
+            </div>
+            <div className="text-sm">
+              ({Number(position.pnlPercentage) >= 0 ? '+' : ''}{position.pnlPercentage}%)
+            </div>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        {/* Resumen de posición */}
+        <div className={`grid grid-cols-3 gap-4 p-3 rounded-lg ${Number(position.pnl) >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'} border`}>
+          <div className="text-center">
+            <div className="text-sm text-muted-foreground">Invertido</div>
+            <div className="font-semibold">${position.totalInvested}</div>
+          </div>
+          <div className="text-center">
+            <div className="text-sm text-muted-foreground">Valor Actual</div>
+            <div className="font-semibold">${position.currentValue}</div>
+          </div>
+          <div className="text-center">
+            <div className="text-sm text-muted-foreground">ROI</div>
+            <div className={`font-semibold ${getPnLColor(position.pnl)}`}>
+              {position.pnlPercentage}%
+            </div>
+          </div>
+        </div>
+
+        {/* Holdings actuales */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">Posiciones Actuales:</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={updatePosition}
+              disabled={isUpdating}
+              className="h-6 px-2"
+            >
+              <RefreshCw className={`h-3 w-3 ${isUpdating ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
+          
+          {Number(position.successTokens) > 0 && (
+            <div className="flex justify-between items-center p-2 bg-green-50 rounded border border-green-200">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-green-600" />
+                <span className="font-medium">SUCCESS</span>
+              </div>
+              <div className="text-right">
+                <div className="font-semibold">{Number(position.successTokens).toFixed(2)} tokens</div>
+                <div className="text-xs text-muted-foreground">
+                  {market.successPrice}% precio actual
+                </div>
+              </div>
+            </div>
+          )}
+
+          {Number(position.failureTokens) > 0 && (
+            <div className="flex justify-between items-center p-2 bg-red-50 rounded border border-red-200">
+              <div className="flex items-center gap-2">
+                <TrendingDown className="h-4 w-4 text-red-600" />
+                <span className="font-medium">FAILURE</span>
+              </div>
+              <div className="text-right">
+                <div className="font-semibold">{Number(position.failureTokens).toFixed(2)} tokens</div>
+                <div className="text-xs text-muted-foreground">
+                  {market.failurePrice}% precio actual
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Precios actuales del mercado */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="text-center p-2 bg-green-100 rounded">
+            <div className="text-xs text-muted-foreground">SUCCESS Price</div>
+            <div className="font-semibold text-green-700">{market.successPrice}%</div>
+          </div>
+          <div className="text-center p-2 bg-red-100 rounded">
+            <div className="text-xs text-muted-foreground">FAILURE Price</div>
+            <div className="font-semibold text-red-700">{market.failurePrice}%</div>
+          </div>
+        </div>
+
+        {/* Potencial por escenarios */}
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div className="p-3 bg-green-50 rounded border border-green-200">
+            <div className="text-muted-foreground mb-1">Si SUCCESS gana:</div>
+            <div className="font-semibold text-green-600">
+              ${(Number(position.successTokens) * Number(market.rewardAmount) * market.successPrice / 10000).toFixed(2)}
+            </div>
+          </div>
+          <div className="p-3 bg-red-50 rounded border border-red-200">
+            <div className="text-muted-foreground mb-1">Si FAILURE gana:</div>
+            <div className="font-semibold text-red-600">
+              ${(Number(position.failureTokens) * Number(market.rewardAmount) * market.failurePrice / 10000).toFixed(2)}
+            </div>
+          </div>
+        </div>
+
+        <div className="text-xs text-muted-foreground text-center">
+          Última actualización: {new Date(position.lastUpdated).toLocaleTimeString()}
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
 declare global {
   interface Window {
     ethereum?: any
@@ -61,6 +329,7 @@ declare global {
 }
 
 export default function LaboraApp() {
+  const isClient = useIsClient()
   const [provider, setProvider] = useState<ethers.BrowserProvider | null>(null)
   const [signer, setSigner] = useState<ethers.JsonRpcSigner | null>(null)
   const [account, setAccount] = useState<string>("")
@@ -70,6 +339,11 @@ export default function LaboraApp() {
   const [isConnected, setIsConnected] = useState(false)
   const [networkCorrect, setNetworkCorrect] = useState(false)
   const [canClaimMap, setCanClaimMap] = useState<{[key: string]: boolean}>({})
+
+  // NUEVO: Estado para posiciones
+  const [userPositions, setUserPositions] = useState<{[key: string]: Position}>({});
+  const [showPortfolio, setShowPortfolio] = useState(false);
+  const [userHasPositions, setUserHasPositions] = useState(false);
 
   const [newMarketForm, setNewMarketForm] = useState({
     description: "",
@@ -82,6 +356,13 @@ export default function LaboraApp() {
   useEffect(() => {
     checkIfWalletIsConnected()
   }, [])
+
+  // NUEVO: Auto-actualizar posiciones cuando cambien las condiciones
+  useEffect(() => {
+    if (account && provider && markets.length > 0) {
+      updateAllPositions();
+    }
+  }, [account, provider, markets]);
 
   const checkIfWalletIsConnected = async () => {
     try {
@@ -98,7 +379,7 @@ export default function LaboraApp() {
 
   const connectWallet = async () => {
     try {
-      if (!window.ethereum) {
+      if (!isClient || !window.ethereum) {
         alert("Por favor instala MetaMask para usar esta aplicación")
         return
       }
@@ -139,7 +420,7 @@ export default function LaboraApp() {
 
   const checkAndSwitchNetwork = async () => {
     try {
-      if (!window.ethereum) return
+      if (!isClient || !window.ethereum) return
 
       const chainId = await window.ethereum.request({ method: "eth_chainId" })
       const targetChainId = "0x7A69"
@@ -210,18 +491,20 @@ export default function LaboraApp() {
     }
   }
 
-  const loadMarkets = async () => {
+    const loadMarkets = async () => {
     if (!provider) return
 
     try {
+      console.log("🔄 Cargando mercados y posiciones...");
+      
       const marketFactory = new ethers.Contract(CONFIG.CONTRACTS.MarketFactory, MarketFactoryABI.abi, provider)
 
       const marketCount = await marketFactory.marketCount()
       const newMarkets: Market[] = []
 
-             for (let i = 0; i < marketCount; i++) {
-         console.log(`📊 Procesando mercado ${i}...`)
-         const marketInfo = await marketFactory.getMarketInfo(i)
+      for (let i = 0; i < marketCount; i++) {
+        console.log(`📊 Procesando mercado ${i}...`)
+        const marketInfo = await marketFactory.getMarketInfo(i)
         const taskMarket = new ethers.Contract(marketInfo.marketAddress, TaskMarketABI.abi, provider)
 
         const state = await taskMarket.currentState()
@@ -229,11 +512,11 @@ export default function LaboraApp() {
         const failurePrice = await taskMarket.getFailurePrice()
         const requirements = await taskMarket.requirements()
         const deliverables = await taskMarket.deliverables()
-                 const marketResolver = await taskMarket.resolver()
-         const marketFreelancer = await taskMarket.freelancer()
-         
-         // Verificar si el mercado está fondeado
-         const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, provider)
+        const marketResolver = await taskMarket.resolver()
+        const marketFreelancer = await taskMarket.freelancer()
+        
+        // Verificar si el mercado está fondeado
+        const tokenContract = new ethers.Contract(CONFIG.TOKENS.TUSDC.address, TestERC20ABI.abi, provider)
         const contractBalance = await tokenContract.balanceOf(marketInfo.marketAddress)
         const rewardAmount = marketInfo.rewardAmount
         const isFunded = contractBalance >= rewardAmount
@@ -247,14 +530,17 @@ export default function LaboraApp() {
         let pnl = "0"
         let pnlPercentage = "0"
 
-        if (account && (state === 0 || state === 1) && isFunded) {
+        // MEJORADO: Verificar posiciones del usuario si está conectado
+        if (account && (state === 0 as number || state === 1 as number) && isFunded) {
           try {
             console.log(`🔍 Verificando posiciones para mercado ${i} (${marketInfo.description})`)
-            console.log(`- Cuenta: ${account}`)
-            console.log(`- Estado: ${state}`)
-            console.log(`- ¿Fondeado?: ${isFunded}`)
-            console.log(`- Mercado ID: ${i}`)
-            console.log(`- Dirección del mercado: ${marketInfo.marketAddress}`)
+            
+            // DEBUG: Verificar si entra aquí
+            console.log(`🔍 VERIFICANDO MERCADO ${i}:`);
+            console.log(`   - Account: ${account}`);
+            console.log(`   - State: ${state} (debe ser 0 o 1)`);
+            console.log(`   - isFunded: ${isFunded}`);
+            console.log(`   - Condiciones OK: ${account && (state === 0 || state === 1) && isFunded}`);
             
             const successToken = await taskMarket.successToken()
             const failureToken = await taskMarket.failureToken()
@@ -273,84 +559,148 @@ export default function LaboraApp() {
             const successBal = await SuccessTokenContract.balanceOf(account)
             const failureBal = await FailureTokenContract.balanceOf(account)
 
-            successBalance = ethers.formatUnits(successBal, 18)
-            failureBalance = ethers.formatUnits(failureBal, 18)
+            successBalance = ethers.formatUnits(successBal, 6)
+            failureBalance = ethers.formatUnits(failureBal, 6)
+            
+            // DEBUG: Mostrar balances RAW
+            console.log(`   - SUCCESS Balance RAW: ${successBal.toString()}`);
+            console.log(`   - FAILURE Balance RAW: ${failureBal.toString()}`);
+            console.log(`   - SUCCESS Balance Formatted: ${successBalance}`);
+            console.log(`   - FAILURE Balance Formatted: ${failureBalance}`);
+            
+            // VERIFICACIÓN ADICIONAL: ¿Está leyendo las direcciones correctas?
+            console.log(`   - Success Token Address: ${successToken}`);
+            console.log(`   - Failure Token Address: ${failureToken}`);
             
             console.log(`- SUCCESS Balance: ${successBalance} tokens`)
             console.log(`- FAILURE Balance: ${failureBalance} tokens`)
-            console.log(`- ¿Tiene posiciones?: ${Number(successBalance) > 0 || Number(failureBalance) > 0 ? 'SÍ' : 'NO'}`)
 
+            // Si tiene tokens, calcular valores potenciales
             if (Number(successBalance) > 0) {
-              const sellPrice = await taskMarket.calculateTokenSellPrice(ethers.parseUnits(successBalance, 18), true)
+              const sellPrice = await taskMarket.calculateTokenSellPrice(successBal, true)
               successPotentialValue = ethers.formatUnits(sellPrice, 6)
             }
 
             if (Number(failureBalance) > 0) {
-              const sellPrice = await taskMarket.calculateTokenSellPrice(ethers.parseUnits(failureBalance, 18), false)
+              const sellPrice = await taskMarket.calculateTokenSellPrice(failureBal, false)
               failurePotentialValue = ethers.formatUnits(sellPrice, 6)
             }
 
+            // Calcular P&L estimado si tiene posiciones
             if (Number(successBalance) > 0 || Number(failureBalance) > 0) {
               const successValue = Number(successPotentialValue)
               const failureValue = Number(failurePotentialValue)
               currentValue = (successValue + failureValue).toFixed(2)
 
-              const avgSuccessPrice = 50
-              const avgFailurePrice = 50
-              const successCost = (Number(successBalance) * avgSuccessPrice) / 100
-              const failureCost = (Number(failureBalance) * avgFailurePrice) / 100
+              // Estimación de inversión basada en tokens y precios promedio
+              const avgSuccessPrice = 0.5 // Estimación
+              const avgFailurePrice = 0.5 // Estimación
+              const successCost = Number(successBalance) * avgSuccessPrice
+              const failureCost = Number(failureBalance) * avgFailurePrice
               totalInvested = (successCost + failureCost).toFixed(2)
 
               const pnlValue = Number(currentValue) - Number(totalInvested)
               pnl = pnlValue.toFixed(2)
               pnlPercentage = Number(totalInvested) > 0 ? ((pnlValue / Number(totalInvested)) * 100).toFixed(1) : "0"
+              
+              console.log(`💰 Posición detectada: ${currentValue} TUSDC actual vs ${totalInvested} TUSDC invertido (P&L: ${pnl})`)
             }
           } catch (error) {
             console.error("Error obteniendo balances:", error)
           }
         }
 
-                 newMarkets.push({
-           id: i,
-           address: marketInfo.marketAddress,
-           client: marketInfo.client,
-           resolver: marketResolver,
-           freelancer: marketFreelancer,
-           description: marketInfo.description,
-           requirements,
-           deliverables,
-           rewardAmount: ethers.formatUnits(marketInfo.rewardAmount, 6),
-           state: Number(state),
-           successPrice: Number(successPrice),
-           failurePrice: Number(failurePrice),
-           isFunded,
-           successBalance,
-           failureBalance,
-           successPotentialValue,
-           failurePotentialValue,
-           totalInvested,
-           currentValue,
-           pnl,
-           pnlPercentage,
-         })
+        newMarkets.push({
+          id: i,
+          address: marketInfo.marketAddress,
+          client: marketInfo.client,
+          resolver: marketResolver,
+          freelancer: marketFreelancer,
+          description: marketInfo.description,
+          requirements,
+          deliverables,
+          rewardAmount: ethers.formatUnits(marketInfo.rewardAmount, 6),
+          state: Number(state),
+          successPrice: Number(successPrice),
+          failurePrice: Number(failurePrice),
+          isFunded,
+          successBalance,
+          failureBalance,
+          successPotentialValue,
+          failurePotentialValue,
+          totalInvested,
+          currentValue,
+          pnl,
+          pnlPercentage,
+        })
       }
 
-             setMarkets(newMarkets)
-       
-       // Verificar qué mercados resueltos puede reclamar el usuario
-       if (account) {
-         const claimMap: {[key: string]: boolean} = {}
-         for (const market of newMarkets) {
-           if (market.state === 3) { // Solo verificar mercados resueltos
-             claimMap[market.address] = await canClaimWinnings(market.address)
-           }
-         }
-         setCanClaimMap(claimMap)
-       }
-     } catch (error) {
-       console.error("Error cargando mercados:", error)
-     }
-   }
+      console.log(`✅ ${newMarkets.length} mercados cargados`)
+      
+      // ARREGLO: Debug completo de posiciones
+      console.log("=== DEBUG DETALLADO DE POSICIONES ===");
+      newMarkets.forEach((market, index) => {
+        const successBal = Number(market.successBalance || "0");
+        const failureBal = Number(market.failureBalance || "0");
+        console.log(`Mercado ${index}:`, {
+          description: market.description,
+          successBalance: market.successBalance,
+          failureBalance: market.failureBalance,
+          hasTokens: successBal > 0 || failureBal > 0,
+          totalInvested: market.totalInvested,
+          currentValue: market.currentValue,
+          pnl: market.pnl
+        });
+      });
+      
+      // Contar posiciones activas - LÓGICA MEJORADA
+      const marketsWithPositions = newMarkets.filter(market => {
+        const successBal = Number(market.successBalance || "0");
+        const failureBal = Number(market.failureBalance || "0");
+        const hasPosition = successBal > 0 || failureBal > 0;
+        
+        if (hasPosition) {
+          console.log(`🎯 POSICIÓN CONFIRMADA en mercado ${market.id}: SUCCESS=${successBal}, FAILURE=${failureBal}`);
+        }
+        
+        return hasPosition;
+      });
+      
+      console.log(`📊 Total mercados con posiciones: ${marketsWithPositions.length}`);
+      
+      if (marketsWithPositions.length > 0) {
+        console.log(`🎉 ACTIVANDO userHasPositions = true`);
+        setUserHasPositions(true);
+      } else {
+        console.log(`❌ userHasPositions = false`);
+        setUserHasPositions(false);
+      }
+      
+      setMarkets(newMarkets)
+      
+      // Debug final del estado
+      setTimeout(() => {
+        console.log("=== ESTADO FINAL ===");
+        console.log("userHasPositions state:", userHasPositions);
+        console.log("Markets in state:", newMarkets.filter(m => 
+          Number(m.successBalance || "0") > 0 || Number(m.failureBalance || "0") > 0
+        ).length);
+      }, 100);
+      
+      // Verificar qué mercados resueltos puede reclamar el usuario
+      if (account) {
+        const claimMap: {[key: string]: boolean} = {}
+        for (const market of newMarkets) {
+          if (market.state === 3 as number) { // Solo verificar mercados resueltos
+            claimMap[market.address] = await canClaimWinnings(market.address)
+          }
+        }
+        setCanClaimMap(claimMap)
+      }
+    } catch (error) {
+      console.error("Error cargando mercados:", error)
+    }
+  }
 
   const getStateText = (state: number) => {
     const states = ["Abierto", "En Progreso", "Entregado", "Resuelto"]
@@ -389,10 +739,30 @@ export default function LaboraApp() {
     }
   }
 
-  const getAccountRole = (address: string) => {
+  const getAccountInfo = (address: string) => {
     const account = TEST_ACCOUNTS.find((acc) => acc.address.toLowerCase() === address.toLowerCase())
-    return account?.role || "trader"
+    return account || {
+      address: address,
+      role: "usuario",
+      name: "Usuario Anónimo",
+      bio: "Usuario no registrado en el sistema",
+      balance: "0"
+    }
   }
+
+  const getAccountRole = (address: string) => {
+    return getAccountInfo(address).role
+  }
+
+  // Helper function para comparaciones de estado
+  const isState = (state: number, targetState: number) => state === targetState
+  const isNotState = (state: number, targetState: number) => state !== targetState
+
+  // Verificar si el usuario tiene posiciones activas
+  const hasActivePositions = markets.some(market => 
+    market.isFunded && (market.state === 0 as number || market.state === 1 as number) && 
+    (Number(market.successBalance || "0") > 0 || Number(market.failureBalance || "0") > 0)
+  );
 
   const createMarket = async () => {
     if (!signer || !newMarketForm.description || !newMarketForm.rewardAmount || !newMarketForm.resolver) {
@@ -446,6 +816,62 @@ export default function LaboraApp() {
     }
     setLoading(false)
   }
+
+  // NUEVO: Función para actualizar todas las posiciones
+  const updateAllPositions = async () => {
+    if (!provider || !account) return;
+    
+    console.log("🔄 Actualizando todas las posiciones...");
+    let positionsFound = 0;
+    
+    for (const market of markets) {
+      if (market.isFunded && (market.state === 0 as number || market.state === 1 as number)) {
+        try {
+          const taskMarket = new ethers.Contract(market.address, TaskMarketABI.abi, provider);
+          
+          const successToken = await taskMarket.successToken();
+          const failureToken = await taskMarket.failureToken();
+          
+          const SuccessTokenContract = new ethers.Contract(
+            successToken,
+            ["function balanceOf(address) view returns (uint256)"],
+            provider
+          );
+          const FailureTokenContract = new ethers.Contract(
+            failureToken,
+            ["function balanceOf(address) view returns (uint256)"],
+            provider
+          );
+
+          const successBalance = await SuccessTokenContract.balanceOf(account);
+          const failureBalance = await FailureTokenContract.balanceOf(account);
+
+          const successTokens = Number(ethers.formatUnits(successBalance, 6));
+          const failureTokens = Number(ethers.formatUnits(failureBalance, 6));
+
+          if (successTokens > 0 || failureTokens > 0) {
+            console.log(`🎯 POSICIÓN CONFIRMADA en mercado ${market.id}:`);
+            console.log(`   - SUCCESS: ${successTokens} tokens`);
+            console.log(`   - FAILURE: ${failureTokens} tokens`);
+            positionsFound++;
+          }
+        } catch (error) {
+          console.error(`Error verificando posición en mercado ${market.id}:`, error);
+        }
+      }
+    }
+    
+    console.log(`📊 Total posiciones encontradas: ${positionsFound}`);
+    
+    // ACTUALIZAR EL ESTADO AQUÍ
+    if (positionsFound > 0) {
+      console.log("🎉 ACTIVANDO userHasPositions desde updateAllPositions");
+      setUserHasPositions(true);
+    } else {
+      console.log("❌ No hay posiciones, userHasPositions = false");
+      setUserHasPositions(false);
+    }
+  };
 
   const buyTokens = async (marketAddress: string, isSuccess: boolean, amount: string) => {
     if (!signer || !amount) return
@@ -627,9 +1053,9 @@ export default function LaboraApp() {
       // Verificar si el usuario tiene tokens ganadores
       const wasSuccessful = await taskMarket.wasSuccessful()
       
-      if (wasSuccessful && Number(ethers.formatUnits(successBalance, 18)) > 0) {
+      if (wasSuccessful && Number(ethers.formatUnits(successBalance, 6)) > 0) {
         return true // Tiene tokens SUCCESS y el proyecto fue exitoso
-      } else if (!wasSuccessful && Number(ethers.formatUnits(failureBalance, 18)) > 0) {
+      } else if (!wasSuccessful && Number(ethers.formatUnits(failureBalance, 6)) > 0) {
         return true // Tiene tokens FAILURE y el proyecto falló
       }
       
@@ -639,6 +1065,8 @@ export default function LaboraApp() {
       return false
     }
   }
+
+
 
   return (
     <div className="min-h-screen gradient-bg">
@@ -706,7 +1134,7 @@ export default function LaboraApp() {
                   {loading ? "Conectando..." : "Conectar MetaMask"}
                 </Button>
 
-                {!window.ethereum && (
+                {isClient && !window.ethereum && (
                   <div className="text-center">
                     <p className="text-sm text-muted-foreground mb-2">MetaMask no detectado</p>
                     <Button variant="outline" size="sm" asChild>
@@ -744,8 +1172,11 @@ export default function LaboraApp() {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Rol</Label>
-                    <Badge variant="secondary">{getAccountRole(account)}</Badge>
+                    <Label className="text-xs text-muted-foreground">Usuario</Label>
+                    <div className="space-y-1">
+                      <Badge variant="secondary">{getAccountInfo(account).name}</Badge>
+                      <div className="text-xs text-muted-foreground">{getAccountRole(account).toUpperCase()}</div>
+                    </div>
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Balance</Label>
@@ -775,6 +1206,168 @@ export default function LaboraApp() {
               </CardContent>
             </Card>
 
+            {/* Portfolio Section */}
+            {userHasPositions && (
+              <Card className="glass-card border-green-500 border-2 bg-green-50">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-green-800">
+                    <Target className="h-5 w-5" />
+                    🎉 ¡Tienes Posiciones Activas!
+                  </CardTitle>
+                  <CardDescription className="text-green-700">
+                    Se detectaron {markets.filter(m => Number(m.successBalance || "0") > 0 || Number(m.failureBalance || "0") > 0).length} posiciones en tus mercados
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {markets
+                      .filter(market => 
+                        Number(market.successBalance || "0") > 0 || Number(market.failureBalance || "0") > 0
+                      )
+                      .map(market => (
+                        <Card key={`position-${market.id}`} className="border-blue-200 bg-blue-50">
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-lg flex items-center justify-between">
+                              <span>{market.description}</span>
+                              <Badge variant="secondary">ID: {market.id}</Badge>
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="grid grid-cols-2 gap-4 mb-4">
+                              {Number(market.successBalance || "0") > 0 && (
+                                <div className="bg-green-100 p-3 rounded border-l-4 border-green-500">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <TrendingUp className="h-4 w-4 text-green-600" />
+                                    <span className="font-medium text-green-800">SUCCESS</span>
+                                  </div>
+                                  <div className="text-lg font-bold text-green-800">
+                                    {Number(market.successBalance).toFixed(2)} tokens
+                                  </div>
+                                  <div className="text-sm text-green-600">
+                                    Valor estimado: ${market.successPotentialValue} TUSDC
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {Number(market.failureBalance || "0") > 0 && (
+                                <div className="bg-red-100 p-3 rounded border-l-4 border-red-500">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <TrendingDown className="h-4 w-4 text-red-600" />
+                                    <span className="font-medium text-red-800">FAILURE</span>
+                                  </div>
+                                  <div className="text-lg font-bold text-red-800">
+                                    {Number(market.failureBalance).toFixed(2)} tokens
+                                  </div>
+                                  <div className="text-sm text-red-600">
+                                    Valor estimado: ${market.failurePotentialValue} TUSDC
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                            
+                            {/* P&L Section */}
+                            {market.pnl && Number(market.totalInvested || "0") > 0 && (
+                              <div className={`p-3 rounded-lg border ${
+                                Number(market.pnl) >= 0 
+                                  ? 'bg-green-50 border-green-200' 
+                                  : 'bg-red-50 border-red-200'
+                              }`}>
+                                <div className="grid grid-cols-3 gap-4 text-center">
+                                  <div>
+                                    <div className="text-sm text-muted-foreground">Invertido</div>
+                                    <div className="font-semibold">${market.totalInvested}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm text-muted-foreground">Valor Actual</div>
+                                    <div className="font-semibold">${market.currentValue}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm text-muted-foreground">P&L</div>
+                                    <div className={`font-semibold text-lg ${
+                                      Number(market.pnl) >= 0 ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                      {Number(market.pnl) >= 0 ? '+' : ''}${market.pnl}
+                                    </div>
+                                    <div className={`text-sm ${
+                                      Number(market.pnl) >= 0 ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                      ({market.pnlPercentage}%)
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Market Prices */}
+                            <div className="grid grid-cols-2 gap-2 mt-4">
+                              <div className="text-center p-2 bg-green-100 rounded">
+                                <div className="text-xs text-muted-foreground">SUCCESS Price</div>
+                                <div className="font-semibold text-green-700">{market.successPrice}%</div>
+                              </div>
+                              <div className="text-center p-2 bg-red-100 rounded">
+                                <div className="text-xs text-muted-foreground">FAILURE Price</div>
+                                <div className="font-semibold text-red-700">{market.failurePrice}%</div>
+                              </div>
+                            </div>
+                            
+                            {/* Scenarios */}
+                            <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
+                              <div className="p-2 bg-green-50 rounded border border-green-200">
+                                <div className="text-muted-foreground">Si SUCCESS gana:</div>
+                                <div className="font-semibold text-green-600">
+                                  Recibo todos mis tokens ganadores
+                                </div>
+                              </div>
+                              <div className="p-2 bg-red-50 rounded border border-red-200">
+                                <div className="text-muted-foreground">Si FAILURE gana:</div>
+                                <div className="font-semibold text-red-600">
+                                  Recibo todos mis tokens ganadores
+                                </div>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))
+                    }
+                    
+                    <div className="text-center">
+                      <Button 
+                        onClick={loadMarkets} 
+                        variant="outline" 
+                        className="gap-2"
+                        disabled={loading}
+                      >
+                        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                        Actualizar Posiciones
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+
+
+            {/* Trading Dashboard */}
+            <TradingDashboard
+              markets={markets}
+              account={account}
+              balance={balance}
+              onRefresh={loadMarkets}
+              isLoading={loading}
+            />
+
+            {/* Portfolio Section Mejorado */}
+            {(hasActivePositions || userHasPositions) && (
+              <Portfolio
+                markets={markets}
+                account={account}
+                provider={provider}
+                onRefresh={loadMarkets}
+                isLoading={loading}
+              />
+            )}
+
             {!networkCorrect && (
               <Card className="border-destructive">
                 <CardContent className="pt-6">
@@ -791,9 +1384,8 @@ export default function LaboraApp() {
 
             {networkCorrect && (
               <>
-                {/* Create Market Form */}
-                {getAccountRole(account) === "client" && (
-                  <Card className="glass-card">
+                {/* Create Market Form - Disponible para todos */}
+                <Card className="glass-card">
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <Briefcase className="h-5 w-5" />
@@ -847,22 +1439,16 @@ export default function LaboraApp() {
                         </div>
 
                         <div className="space-y-2">
-                          <Label htmlFor="resolver">Resolver</Label>
-                          <Select
+                          <Label htmlFor="resolver">Resolver (Puedes usar tu misma dirección)</Label>
+                          <Input
+                            id="resolver"
+                            placeholder="0x..."
                             value={newMarketForm.resolver}
-                            onValueChange={(value) => setNewMarketForm({ ...newMarketForm, resolver: value })}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Seleccionar resolver" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {TEST_ACCOUNTS.filter((acc) => acc.role === "resolver").map((acc) => (
-                                <SelectItem key={acc.address} value={acc.address}>
-                                  {acc.role.toUpperCase()} - {acc.address.slice(0, 6)}...{acc.address.slice(-4)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            onChange={(e) => setNewMarketForm({ ...newMarketForm, resolver: e.target.value })}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Tip: Usa tu propia dirección ({account.slice(0, 6)}...{account.slice(-4)}) o cualquier otra aprobada
+                          </p>
                         </div>
                       </div>
 
@@ -871,7 +1457,6 @@ export default function LaboraApp() {
                       </Button>
                     </CardContent>
                   </Card>
-                )}
 
                 {/* Markets Grid */}
                 <div className="space-y-4">
@@ -956,7 +1541,7 @@ export default function LaboraApp() {
                             )}
 
                                                          {/* Position Summary */}
-                             {(market.state === 0 || market.state === 1) && market.isFunded &&
+                                                            {(isState(market.state, 0) || isState(market.state, 1)) && market.isFunded &&
                                (Number(market.successBalance) > 0 || Number(market.failureBalance) > 0) && (
                                 <Card className="bg-muted/50">
                                   <CardHeader className="pb-3">
@@ -1015,8 +1600,8 @@ export default function LaboraApp() {
 
                             {/* Actions */}
                             <div className="space-y-2">
-                                                             {/* Estado: Open (0) - Cliente puede fondear si no está fondeado */}
-                               {market.state === 0 && !market.isFunded && getAccountRole(account) === "client" && market.client.toLowerCase() === account.toLowerCase() && (
+                                                             {/* Estado: Open (0) - Cualquiera puede fondear si no está fondeado */}
+                                                               {isState(market.state, 0) && !market.isFunded && (
                                  <Button
                                    onClick={async () => {
                                      if (confirm(`¿Estás seguro de que quieres fondear el mercado con ${market.rewardAmount} TUSDC?`)) {
@@ -1035,7 +1620,7 @@ export default function LaboraApp() {
                                )}
 
                                {/* Estado: Open (0) - Mercado ya fondeado, mostrar mensaje */}
-                               {market.state === 0 && market.isFunded && getAccountRole(account) === "client" && market.client.toLowerCase() === account.toLowerCase() && (
+                                                               {isState(market.state, 0) && market.isFunded && (market.client.toLowerCase() === account.toLowerCase()) && (
                                  <div className="w-full p-3 bg-green-50 border border-green-200 rounded-lg text-center">
                                    <div className="flex items-center justify-center gap-2 text-green-700">
                                      <CheckCircle className="h-4 w-4" />
@@ -1048,7 +1633,7 @@ export default function LaboraApp() {
                                )}
 
                                                              {/* Estado: Open (0) - Trading disponible para todos cuando está fondeado */}
-                               {market.state === 0 && market.isFunded && (
+                                                               {isState(market.state, 0) && market.isFunded && (
                                  <>
                                    <div className="grid grid-cols-2 gap-2">
                                      <Button
@@ -1077,8 +1662,8 @@ export default function LaboraApp() {
                                      </Button>
                                    </div>
                                    
-                                   {/* Freelancer puede aceptar tarea (solo si no hay freelancer asignado) */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer === "0x0000000000000000000000000000000000000000" && (
+                                   {/* Cualquiera puede aceptar tarea (solo si no hay freelancer asignado) */}
+                                   {market.freelancer === "0x0000000000000000000000000000000000000000" && (
                                      <Button
                                        onClick={() => acceptTask(market.address)}
                                        disabled={loading}
@@ -1091,7 +1676,7 @@ export default function LaboraApp() {
                                    )}
                                    
                                    {/* Freelancer asignado puede entregar trabajo (solo si no está en estado Submitted) */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
+                                   {market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
                                      <Button
                                        onClick={() => {
                                          const deliverables = prompt("Describe los entregables completados:")
@@ -1107,7 +1692,7 @@ export default function LaboraApp() {
                                    )}
                                    
                                    {/* Freelancer ya entregó trabajo - mostrar mensaje */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
+                                   {market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
                                      <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
                                        <div className="flex items-center justify-center gap-2 text-blue-700">
                                          <CheckCircle className="h-4 w-4" />
@@ -1122,7 +1707,7 @@ export default function LaboraApp() {
                                )}
 
                                {/* Estado: WorkInProgress (1) - Trading disponible para todos */}
-                               {market.state === 1 && market.isFunded && (
+                                                               {isState(market.state, 1) && market.isFunded && (
                                 <>
                                   <div className="grid grid-cols-2 gap-2">
                                     <Button
@@ -1151,8 +1736,8 @@ export default function LaboraApp() {
                                     </Button>
                                   </div>
                                   
-                                                                     {/* Freelancer puede aceptar tarea (solo si no hay freelancer asignado) */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer === "0x0000000000000000000000000000000000000000" && (
+                                                                     {/* Cualquiera puede aceptar tarea (solo si no hay freelancer asignado) */}
+                                   {market.freelancer === "0x0000000000000000000000000000000000000000" && (
                                      <Button
                                        onClick={() => acceptTask(market.address)}
                                        disabled={loading}
@@ -1165,7 +1750,7 @@ export default function LaboraApp() {
                                    )}
                                    
                                    {/* Freelancer asignado puede entregar trabajo (solo si no está en estado Submitted) */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
+                                   {market.freelancer.toLowerCase() === account.toLowerCase() && market.state !== 2 && (
                                      <Button
                                        onClick={() => {
                                          const deliverables = prompt("Describe los entregables completados:")
@@ -1181,7 +1766,7 @@ export default function LaboraApp() {
                                    )}
                                    
                                    {/* Freelancer ya entregó trabajo - mostrar mensaje */}
-                                   {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
+                                   {market.freelancer.toLowerCase() === account.toLowerCase() && market.state === 2 && (
                                      <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
                                        <div className="flex items-center justify-center gap-2 text-blue-700">
                                          <CheckCircle className="h-4 w-4" />
@@ -1195,8 +1780,8 @@ export default function LaboraApp() {
                                 </>
                               )}
 
-                                                             {/* Estado: Submitted (2) - Resolver puede resolver */}
-                               {market.state === 2 && getAccountRole(account) === "resolver" && (
+                                                             {/* Estado: Submitted (2) - Resolver designado puede resolver */}
+                               {isState(market.state, 2) && (market.resolver.toLowerCase() === account.toLowerCase()) && (
                                  <div className="grid grid-cols-2 gap-2">
                                    <Button
                                      onClick={() => resolveMarket(market.address, true)}
@@ -1220,7 +1805,7 @@ export default function LaboraApp() {
                                )}
 
                                                                {/* Estado: Resolved (3) - Ganadores pueden reclamar */}
-                                {market.state === 3 && (
+                                {isState(market.state, 3) && (
                                   <>
                                     {/* Información sobre recompensas */}
                                     <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-lg mb-2">
@@ -1232,7 +1817,7 @@ export default function LaboraApp() {
                                     </div>
                                     
                                     {/* Mensaje específico para freelancer */}
-                                    {getAccountRole(account) === "freelancer" && market.freelancer.toLowerCase() === account.toLowerCase() && (
+                                    {market.freelancer.toLowerCase() === account.toLowerCase() && (
                                       <div className="w-full p-3 bg-green-50 border border-green-200 rounded-lg text-center mb-2">
                                         <div className="flex items-center justify-center gap-2 text-green-700">
                                           <CheckCircle className="h-4 w-4" />

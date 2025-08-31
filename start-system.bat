@@ -1,34 +1,37 @@
 @echo off
-echo 🚀 Iniciando Sistema Labora
-echo =========================
-
+echo ========================================
+echo    LABORA - SISTEMA DE INICIO RAPIDO
+echo ========================================
 echo.
-echo 📋 PASO 1: Iniciando nodo Hardhat...
+
+echo [1/4] Iniciando nodo Hardhat...
 start "Hardhat Node" cmd /k "npx hardhat node"
 
-echo.
-echo ⏳ Esperando que el nodo se inicie...
-timeout /t 5
+echo [2/4] Esperando 3 segundos para que el nodo inicie...
+timeout /t 3 /nobreak > nul
 
-echo.
-echo 📋 PASO 2: Desplegando contratos...
+echo [3/4] Desplegando contratos...
 npx hardhat run scripts/deploy.js --network localhost
 
-echo.
-echo 📋 PASO 3: Iniciando frontend...
-cd frontend
-start "React Frontend" cmd /k "npm start"
+echo [4/4] Aprobando resolvers...
+npx hardhat run scripts/approve-resolvers.js --network localhost
 
 echo.
-echo 🎉 ¡Sistema Labora iniciado!
-echo ===========================
+echo ========================================
+echo    SISTEMA LISTO!
+echo ========================================
 echo.
-echo 🌐 Frontend: http://localhost:3000
-echo 🔗 Hardhat: http://127.0.0.1:8545
+echo Para iniciar el frontend:
+echo 1. Abre una nueva terminal
+echo 2. Navega a la carpeta frontend: cd frontend
+echo 3. Ejecuta: npm run dev
+echo 4. Abre: http://localhost:3000
 echo.
-echo 🦊 MetaMask Configuration:
-echo - Network: Hardhat Local
-echo - RPC: http://127.0.0.1:8545  
-echo - Chain ID: 31337
+echo Cuentas de prueba disponibles:
+echo - Cliente: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+echo - Freelancer: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+echo - Resolver: 0x90F79bf6EB2c4f870365E785982E1f101E93b906
+echo - Trader1: 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
+echo - Trader2: 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc
 echo.
 pause
