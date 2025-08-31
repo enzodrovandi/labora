@@ -2,8 +2,8 @@
   "_format": "hh-sol-cache-2",
   "files": {
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\MarketFactory.sol": {
-      "lastModificationDate": 1756532507688,
-      "contentHash": "8f548457c92c3304f0ffaee705bb0b7d",
+      "lastModificationDate": 1756579761987,
+      "contentHash": "68ef9364ecc2ffb25019027b848ef216",
       "sourceName": "contracts/MarketFactory.sol",
       "solcConfig": {
         "version": "0.8.19",
@@ -39,8 +39,8 @@
       ]
     },
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\TaskMarket.sol": {
-      "lastModificationDate": 1756536219963,
-      "contentHash": "cfcc676c800dec871813c8861ca339ec",
+      "lastModificationDate": 1756613451856,
+      "contentHash": "13aa7f264662353828093fc10366b063",
       "sourceName": "contracts/TaskMarket.sol",
       "solcConfig": {
         "version": "0.8.19",
@@ -66,7 +66,8 @@
         }
       },
       "imports": [
-        "./OutcomeToken.sol"
+        "./OutcomeToken.sol",
+        "@openzeppelin/contracts/token/ERC20/IERC20.sol"
       ],
       "versionPragmas": [
         "^0.8.19"
@@ -76,8 +77,8 @@
       ]
     },
     "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\contracts\\OutcomeToken.sol": {
-      "lastModificationDate": 1756530643797,
-      "contentHash": "1e06700596a005b96a01f0b64d012e69",
+      "lastModificationDate": 1756613451865,
+      "contentHash": "ebb94e13a92f87551eddf13450c36bc0",
       "sourceName": "contracts/OutcomeToken.sol",
       "solcConfig": {
         "version": "0.8.19",
@@ -143,6 +144,41 @@
       ],
       "artifacts": [
         "TestERC20"
+      ]
+    },
+    "E:\\Users\\enzo_\\Documents\\00 Proyectos\\hackathon\\labora\\node_modules\\@openzeppelin\\contracts\\token\\ERC20\\IERC20.sol": {
+      "lastModificationDate": 1756531969986,
+      "contentHash": "9261adf6457863de3e9892f51317ec89",
+      "sourceName": "@openzeppelin/contracts/token/ERC20/IERC20.sol",
+      "solcConfig": {
+        "version": "0.8.19",
+        "settings": {
+          "optimizer": {
+            "enabled": true,
+            "runs": 200
+          },
+          "outputSelection": {
+            "*": {
+              "*": [
+                "abi",
+                "evm.bytecode",
+                "evm.deployedBytecode",
+                "evm.methodIdentifiers",
+                "metadata"
+              ],
+              "": [
+                "ast"
+              ]
+            }
+          }
+        }
+      },
+      "imports": [],
+      "versionPragmas": [
+        ">=0.4.16"
+      ],
+      "artifacts": [
+        "IERC20"
       ]
     }
   }

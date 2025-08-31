@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "./OutcomeToken.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title TaskMarket
@@ -35,9 +36,25 @@ contract TaskMarket {
     uint256 public successPool; // Balance of rewardToken backing success tokens
     uint256 public failurePool; // Balance of rewardToken backing failure tokens
     
-    // Constants for AMM
-    uint256 private constant INITIAL_POOL_SIZE = 1000 * 10**6; // 1000 tokens initial liquidity (6 decimals like USDC)
-    uint256 private constant MIN_POOL_SIZE = 1 * 10**3; // Minimum pool size to prevent division by zero
+    // Enhanced AMM constants inspired by Polymarket
+    uint256 private constant LIQUIDITY_SCALE_FACTOR = 1; // Reducido de 2x a 1x para pools más pequeños
+    uint256 private constant MIN_TRADE_SIZE = 1 * 10**6; // 1 TUSDC minimum trade
+    uint256 private constant MAX_PRICE_PERCENT = 99; // 99% maximum price (prevents infinity)
+    uint256 private constant MIN_PRICE_PERCENT = 1;  // 1% minimum price
+    uint256 private constant PRECISION = 10**18; // High precision for calculations
+    
+    // Trading fees para ingresos del protocolo
+    uint256 private constant TRADING_FEE = 30; // 0.3% (30 basis points)
+    uint256 private constant FEE_DENOMINATOR = 10000;
+    
+    // Treasury para fees recolectados
+    address public treasury;
+    
+    // Share tracking for proper redemption (similar to Polymarket)
+    uint256 public totalSuccessShares;
+    uint256 public totalFailureShares;
+    mapping(address => uint256) public userSuccessShares;
+    mapping(address => uint256) public userFailureShares;
     
     // Events
     event TaskCreated(address indexed client, string description, uint256 rewardAmount);
@@ -48,6 +65,7 @@ contract TaskMarket {
     event TokensPurchased(address indexed buyer, bool isSuccess, uint256 amountSpent, uint256 tokensReceived);
     event TokensSold(address indexed seller, bool isSuccess, uint256 tokensSold, uint256 amountReceived);
     event WinningsRedeemed(address indexed user, uint256 amount);
+    event TradingFeeCollected(uint256 feeAmount);
     
     modifier onlyClient() {
         require(msg.sender == client, "TaskMarket: Only client can call this function");
@@ -101,6 +119,7 @@ contract TaskMarket {
         rewardToken = _rewardToken;
         rewardAmount = _rewardAmount;
         currentState = State.Open;
+        treasury = _client; // Por ahora, el client es el treasury
         
         // Deploy outcome tokens
         successToken = new OutcomeToken(
@@ -115,9 +134,13 @@ contract TaskMarket {
             address(this)
         );
         
-        // Initialize AMM pools with equal liquidity
-        successPool = INITIAL_POOL_SIZE;
-        failurePool = INITIAL_POOL_SIZE;
+        // Initialize AMM pools with virtual liquidity (50/50 split)
+        uint256 virtualLiquidity = _rewardAmount * LIQUIDITY_SCALE_FACTOR; successPool = virtualLiquidity / 2;
+        failurePool = virtualLiquidity / 2;
+        
+        // Initialize share tracking
+        totalSuccessShares = 0;
+        totalFailureShares = 0;
         
         emit TaskCreated(client, _description, _rewardAmount);
     }
@@ -173,57 +196,83 @@ contract TaskMarket {
     }
     
     /**
-     * @dev Buy SUCCESS tokens using reward tokens
+     * @dev Buy SUCCESS tokens using reward tokens (Enhanced AMM with fees)
      * @param amountToSpend Amount of reward tokens to spend
      */
     function buySuccess(uint256 amountToSpend) external inState(State.WorkInProgress) {
-        require(amountToSpend > 0, "TaskMarket: Amount must be positive");
+        require(amountToSpend >= MIN_TRADE_SIZE, "TaskMarket: Amount too small");
         
-        uint256 tokensToMint = _calculateTokensToMint(amountToSpend, true);
-        require(tokensToMint > 0, "TaskMarket: No tokens to mint");
+        // Calculate trading fee
+        uint256 fee = _calculateFee(amountToSpend);
+        uint256 amountForTrading = amountToSpend - fee;
         
-        // Transfer payment from user
+        // Calculate shares to mint using enhanced AMM
+        uint256 sharesToMint = _calculateSharesToBuy(amountForTrading, true);
+        require(sharesToMint > 0, "TaskMarket: No shares to mint");
+        
+        // Transfer payment from user (including fee)
         require(_transferFrom(rewardToken, msg.sender, address(this), amountToSpend),
                 "TaskMarket: Failed to transfer payment");
         
-        // Update pool state with AMM logic
-        uint256 k = successPool * failurePool;
-        successPool += amountToSpend;
-        failurePool = k / successPool;
+        // Send fee to treasury
+        if (fee > 0) {
+            require(_transfer(rewardToken, treasury, fee), "TaskMarket: Failed to transfer fee");
+        }
         
-        // Mint and transfer tokens to user
-        successToken.mint(msg.sender, tokensToMint);
+        // Update AMM state (only with amount after fees)
+        successPool += amountForTrading;
         
-        emit TokensPurchased(msg.sender, true, amountToSpend, tokensToMint);
+        // Update share tracking
+        totalSuccessShares += sharesToMint;
+        userSuccessShares[msg.sender] += sharesToMint;
+        
+        // Mint outcome tokens (1:1 with shares for compatibility)
+        successToken.mint(msg.sender, sharesToMint);
+        
+        emit TokensPurchased(msg.sender, true, amountToSpend, sharesToMint);
+        emit TradingFeeCollected(fee);
     }
     
     /**
-     * @dev Buy FAILURE tokens using reward tokens
+     * @dev Buy FAILURE tokens using reward tokens (Enhanced AMM with fees)
      * @param amountToSpend Amount of reward tokens to spend
      */
     function buyFailure(uint256 amountToSpend) external inState(State.WorkInProgress) {
-        require(amountToSpend > 0, "TaskMarket: Amount must be positive");
+        require(amountToSpend >= MIN_TRADE_SIZE, "TaskMarket: Amount too small");
         
-        uint256 tokensToMint = _calculateTokensToMint(amountToSpend, false);
-        require(tokensToMint > 0, "TaskMarket: No tokens to mint");
+        // Calculate trading fee
+        uint256 fee = _calculateFee(amountToSpend);
+        uint256 amountForTrading = amountToSpend - fee;
         
-        // Transfer payment from user
+        // Calculate shares to mint using enhanced AMM
+        uint256 sharesToMint = _calculateSharesToBuy(amountForTrading, false);
+        require(sharesToMint > 0, "TaskMarket: No shares to mint");
+        
+        // Transfer payment from user (including fee)
         require(_transferFrom(rewardToken, msg.sender, address(this), amountToSpend),
                 "TaskMarket: Failed to transfer payment");
         
-        // Update pool state with AMM logic
-        uint256 k = successPool * failurePool;
-        failurePool += amountToSpend;
-        successPool = k / failurePool;
+        // Send fee to treasury
+        if (fee > 0) {
+            require(_transfer(rewardToken, treasury, fee), "TaskMarket: Failed to transfer fee");
+        }
         
-        // Mint and transfer tokens to user
-        failureToken.mint(msg.sender, tokensToMint);
+        // Update AMM state (only with amount after fees)
+        failurePool += amountForTrading;
         
-        emit TokensPurchased(msg.sender, false, amountToSpend, tokensToMint);
+        // Update share tracking
+        totalFailureShares += sharesToMint;
+        userFailureShares[msg.sender] += sharesToMint;
+        
+        // Mint outcome tokens (1:1 with shares for compatibility)
+        failureToken.mint(msg.sender, sharesToMint);
+        
+        emit TokensPurchased(msg.sender, false, amountToSpend, sharesToMint);
+        emit TradingFeeCollected(fee);
     }
     
     /**
-     * @dev Sell SUCCESS tokens back to the market
+     * @dev Sell SUCCESS tokens back to the market (with fees)
      * @param tokensToSell Amount of SUCCESS tokens to sell
      */
     function sellSuccess(uint256 tokensToSell) external inState(State.WorkInProgress) {
@@ -231,26 +280,36 @@ contract TaskMarket {
         require(successToken.balanceOf(msg.sender) >= tokensToSell, "TaskMarket: Insufficient balance");
         
         // Calculate payout using AMM formula
-        uint256 payout = _calculateTokenSellPrice(tokensToSell, true);
-        require(payout > 0, "TaskMarket: No payout available");
+        uint256 grossPayout = _calculateTokenSellPrice(tokensToSell, true);
+        require(grossPayout > 0, "TaskMarket: No payout available");
+        
+        // Calculate trading fee
+        uint256 fee = _calculateFee(grossPayout);
+        uint256 netPayout = grossPayout - fee;
         
         // Burn the tokens
         successToken.burn(msg.sender, tokensToSell);
         
-        // Update pool state
+        // Update pool state using AMM formula
         uint256 k = successPool * failurePool;
-        successPool -= payout;
+        successPool -= grossPayout;
         failurePool = k / successPool;
         
-        // Transfer payout to seller
-        require(_transfer(rewardToken, msg.sender, payout), 
+        // Send fee to treasury
+        if (fee > 0) {
+            require(_transfer(rewardToken, treasury, fee), "TaskMarket: Failed to transfer fee");
+        }
+        
+        // Transfer net payout to seller
+        require(_transfer(rewardToken, msg.sender, netPayout), 
                 "TaskMarket: Failed to transfer payout");
         
-        emit TokensSold(msg.sender, true, tokensToSell, payout);
+        emit TokensSold(msg.sender, true, tokensToSell, netPayout);
+        emit TradingFeeCollected(fee);
     }
     
     /**
-     * @dev Sell FAILURE tokens back to the market
+     * @dev Sell FAILURE tokens back to the market (with fees)
      * @param tokensToSell Amount of FAILURE tokens to sell
      */
     function sellFailure(uint256 tokensToSell) external inState(State.WorkInProgress) {
@@ -258,50 +317,74 @@ contract TaskMarket {
         require(failureToken.balanceOf(msg.sender) >= tokensToSell, "TaskMarket: Insufficient balance");
         
         // Calculate payout using AMM formula
-        uint256 payout = _calculateTokenSellPrice(tokensToSell, false);
-        require(payout > 0, "TaskMarket: No payout available");
+        uint256 grossPayout = _calculateTokenSellPrice(tokensToSell, false);
+        require(grossPayout > 0, "TaskMarket: No payout available");
+        
+        // Calculate trading fee
+        uint256 fee = _calculateFee(grossPayout);
+        uint256 netPayout = grossPayout - fee;
         
         // Burn the tokens
         failureToken.burn(msg.sender, tokensToSell);
         
-        // Update pool state
+        // Update pool state using AMM formula
         uint256 k = successPool * failurePool;
-        failurePool -= payout;
+        failurePool -= grossPayout;
         successPool = k / failurePool;
         
-        // Transfer payout to seller
-        require(_transfer(rewardToken, msg.sender, payout), 
+        // Send fee to treasury
+        if (fee > 0) {
+            require(_transfer(rewardToken, treasury, fee), "TaskMarket: Failed to transfer fee");
+        }
+        
+        // Transfer net payout to seller
+        require(_transfer(rewardToken, msg.sender, netPayout), 
                 "TaskMarket: Failed to transfer payout");
         
-        emit TokensSold(msg.sender, false, tokensToSell, payout);
+        emit TokensSold(msg.sender, false, tokensToSell, netPayout);
+        emit TradingFeeCollected(fee);
     }
     
     /**
-     * @dev Redeem winning tokens for reward tokens after market resolution
+     * @dev Redeem winning tokens for reward tokens after market resolution (Enhanced)
      */
     function redeemWinnings() external inState(State.Resolved) {
-        uint256 redeemableAmount = 0;
+        uint256 userShares = 0;
+        uint256 totalWinningShares = 0;
         
         if (wasSuccessful) {
             // SUCCESS tokens are winners
-            uint256 successBalance = successToken.balanceOf(msg.sender);
-            if (successBalance > 0) {
-                redeemableAmount = successBalance; // 1:1 redemption rate
-                successToken.burn(msg.sender, successBalance);
+            userShares = userSuccessShares[msg.sender];
+            totalWinningShares = totalSuccessShares;
+            
+            if (userShares > 0) {
+                // Clear user's shares
+                userSuccessShares[msg.sender] = 0;
+                // Burn the tokens
+                successToken.burn(msg.sender, userShares);
             }
         } else {
             // FAILURE tokens are winners
-            uint256 failureBalance = failureToken.balanceOf(msg.sender);
-            if (failureBalance > 0) {
-                redeemableAmount = failureBalance; // 1:1 redemption rate
-                failureToken.burn(msg.sender, failureBalance);
+            userShares = userFailureShares[msg.sender];
+            totalWinningShares = totalFailureShares;
+            
+            if (userShares > 0) {
+                // Clear user's shares
+                userFailureShares[msg.sender] = 0;
+                // Burn the tokens
+                failureToken.burn(msg.sender, userShares);
             }
         }
         
-        require(redeemableAmount > 0, "TaskMarket: No winnings to redeem");
+        require(userShares > 0, "TaskMarket: No winnings to redeem");
+        require(totalWinningShares > 0, "TaskMarket: No winning shares exist");
         
-        // Calculate actual payout based on available trading pool
-        uint256 totalTradingPool = successPool + failurePool;
+        // Calculate payout: user's share of the actual contract balance
+        // Each winning token is worth their proportional share of the total balance
+        uint256 contractBalance = IERC20(rewardToken).balanceOf(address(this));
+        uint256 redeemableAmount = (userShares * contractBalance) / totalWinningShares;
+        
+        require(redeemableAmount > 0, "TaskMarket: No payout available");
         require(_transfer(rewardToken, msg.sender, redeemableAmount),
                 "TaskMarket: Failed to transfer winnings");
         
@@ -309,45 +392,108 @@ contract TaskMarket {
     }
     
     /**
-     * @dev Get current market price of SUCCESS tokens (0-1 range)
-     * @return price Price as ratio successPool / (successPool + failurePool)
+     * @dev Get current market price of SUCCESS tokens (Enhanced)
+     * @return price Price as percentage (1-99%)
      */
     function getSuccessPrice() external view returns (uint256 price) {
         uint256 totalPool = successPool + failurePool;
         if (totalPool == 0) return 50; // 50% if no trading has occurred
-        return (successPool * 100) / totalPool; // Return as percentage
+        
+        uint256 rawPrice = (successPool * 100) / totalPool;
+        
+        // Enforce price bounds to prevent extreme values
+        if (rawPrice < MIN_PRICE_PERCENT) return MIN_PRICE_PERCENT;
+        if (rawPrice > MAX_PRICE_PERCENT) return MAX_PRICE_PERCENT;
+        
+        return rawPrice;
     }
     
     /**
-     * @dev Get current market price of FAILURE tokens (0-1 range)
-     * @return price Price as ratio failurePool / (successPool + failurePool)
+     * @dev Get current market price of FAILURE tokens (Enhanced)
+     * @return price Price as percentage (1-99%)
      */
     function getFailurePrice() external view returns (uint256 price) {
         uint256 totalPool = successPool + failurePool;
         if (totalPool == 0) return 50; // 50% if no trading has occurred
-        return (failurePool * 100) / totalPool; // Return as percentage
+        
+        uint256 rawPrice = (failurePool * 100) / totalPool;
+        
+        // Enforce price bounds to prevent extreme values
+        if (rawPrice < MIN_PRICE_PERCENT) return MIN_PRICE_PERCENT;
+        if (rawPrice > MAX_PRICE_PERCENT) return MAX_PRICE_PERCENT;
+        
+        return rawPrice;
     }
     
     /**
-     * @dev Calculate how many tokens would be minted for a given spend amount
+     * @dev Get user's shares and potential winnings
+     * @param user User address
+     * @return successShares User's SUCCESS shares
+     * @return failureShares User's FAILURE shares
+     * @return potentialSuccessWinnings Potential winnings if SUCCESS wins
+     * @return potentialFailureWinnings Potential winnings if FAILURE wins
+     */
+    function getUserPosition(address user) external view returns (
+        uint256 successShares,
+        uint256 failureShares, 
+        uint256 potentialSuccessWinnings,
+        uint256 potentialFailureWinnings
+    ) {
+        successShares = userSuccessShares[user];
+        failureShares = userFailureShares[user];
+        
+        // Calculate potential winnings based on current contract balance
+        uint256 contractBalance = IERC20(rewardToken).balanceOf(address(this));
+        potentialSuccessWinnings = totalSuccessShares > 0 ? 
+            (successShares * contractBalance) / totalSuccessShares : 0;
+            
+        potentialFailureWinnings = totalFailureShares > 0 ? 
+            (failureShares * contractBalance) / totalFailureShares : 0;
+    }
+    
+    /**
+     * @dev Get market statistics
+     * @return totalVolume Total trading volume
+     * @return successVolume SUCCESS side volume  
+     * @return failureVolume FAILURE side volume
+     * @return totalTraders Total number of positions
+     */
+    function getMarketStats() external view returns (
+        uint256 totalVolume,
+        uint256 successVolume,
+        uint256 failureVolume,
+        uint256 totalTraders
+    ) {
+        totalVolume = successPool + failurePool;
+        successVolume = successPool;
+        failureVolume = failurePool;
+        totalTraders = totalSuccessShares + totalFailureShares; // Simplified metric
+    }
+    
+    /**
+     * @dev Calculate how many shares would be minted for a given spend amount (Enhanced with fees)
      * @param amountToSpend Amount of reward tokens to spend
      * @param isSuccess Whether buying SUCCESS (true) or FAILURE (false) tokens
-     * @return tokensToMint Number of outcome tokens that would be minted
+     * @return sharesToMint Number of shares that would be minted
      */
     function calculateTokensToMint(uint256 amountToSpend, bool isSuccess) 
-        external view returns (uint256 tokensToMint) {
-        return _calculateTokensToMint(amountToSpend, isSuccess);
+        external view returns (uint256 sharesToMint) {
+        uint256 fee = _calculateFee(amountToSpend);
+        uint256 amountForTrading = amountToSpend - fee;
+        return _calculateSharesToBuy(amountForTrading, isSuccess);
     }
     
     /**
-     * @dev Calculate sell price for tokens
+     * @dev Calculate sell price for tokens (with fees)
      * @param tokensToSell Amount of tokens to sell
      * @param isSuccess Whether selling SUCCESS or FAILURE tokens
-     * @return payout Amount of reward tokens to receive
+     * @return netPayout Amount of reward tokens to receive (after fees)
      */
     function calculateTokenSellPrice(uint256 tokensToSell, bool isSuccess) 
-        external view returns (uint256 payout) {
-        return _calculateTokenSellPrice(tokensToSell, isSuccess);
+        external view returns (uint256 netPayout) {
+        uint256 grossPayout = _calculateTokenSellPrice(tokensToSell, isSuccess);
+        uint256 fee = _calculateFee(grossPayout);
+        return grossPayout - fee;
     }
     
     /**
@@ -384,38 +530,61 @@ contract TaskMarket {
     }
     
     /**
-     * @dev Internal function to calculate tokens to mint using constant product formula
+     * @dev Enhanced AMM calculation for shares to buy (inspired by Polymarket)
      * @param amountToSpend Amount of reward tokens to spend
      * @param isSuccess Whether buying SUCCESS or FAILURE tokens
-     * @return tokensToMint Number of tokens to mint
+     * @return sharesToMint Number of shares to mint
      */
-    function _calculateTokensToMint(uint256 amountToSpend, bool isSuccess) 
-        internal view returns (uint256 tokensToMint) {
+    function _calculateSharesToBuy(uint256 amountToSpend, bool isSuccess) 
+        internal view returns (uint256 sharesToMint) {
         
+        // CORREGIDO: AMM realista similar a Polymarket
         if (isSuccess) {
-            // Constant product AMM: k = successPool * failurePool
-            // When buying SUCCESS, we increase successPool and want to maintain k
-            // newSuccessPool = successPool + amountToSpend
-            // newFailurePool = k / newSuccessPool
-            // tokensToMint = failurePool - newFailurePool
-            
+            // Buying SUCCESS tokens increases successPool
             uint256 k = successPool * failurePool;
             uint256 newSuccessPool = successPool + amountToSpend;
             uint256 newFailurePool = k / newSuccessPool;
-            
-            // Tokens minted = reduction in failure pool (conservation of probability)
-            tokensToMint = failurePool > newFailurePool ? failurePool - newFailurePool : amountToSpend;
+            // Tokens minted = decrease in failure pool (which becomes available for trading)
+            sharesToMint = failurePool > newFailurePool ? failurePool - newFailurePool : 0;
         } else {
-            // Same logic for failure tokens
+            // Buying FAILURE tokens increases failurePool
             uint256 k = successPool * failurePool;
             uint256 newFailurePool = failurePool + amountToSpend;
             uint256 newSuccessPool = k / newFailurePool;
-            
-            // Tokens minted = reduction in success pool
-            tokensToMint = successPool > newSuccessPool ? successPool - newSuccessPool : amountToSpend;
+            // Tokens minted = decrease in success pool (which becomes available for trading)
+            sharesToMint = successPool > newSuccessPool ? successPool - newSuccessPool : 0;
         }
         
-        return tokensToMint;
+        // Ensure minimum tokens
+        if (sharesToMint == 0 && amountToSpend > 0) {
+            sharesToMint = 10**12; // Minimum 1 token for any non-zero investment
+        }
+        
+        return sharesToMint;
+    }
+    
+    /**
+     * @dev Calculate potential winnings for a user (view function)
+     * @param user User address
+     * @return potentialWinnings Amount user could claim if their side wins
+     */
+    function calculatePotentialWinnings(address user) external view returns (uint256 potentialWinnings) {
+        uint256 totalTradingPool = successPool + failurePool;
+        
+        // Calculate for both scenarios
+        uint256 successWinnings = 0;
+        uint256 failureWinnings = 0;
+        
+        if (totalSuccessShares > 0) {
+            successWinnings = (userSuccessShares[user] * totalTradingPool) / totalSuccessShares;
+        }
+        
+        if (totalFailureShares > 0) {
+            failureWinnings = (userFailureShares[user] * totalTradingPool) / totalFailureShares;
+        }
+        
+        // Return the maximum potential winnings
+        return successWinnings > failureWinnings ? successWinnings : failureWinnings;
     }
     
     /**
@@ -433,6 +602,15 @@ contract TaskMarket {
     }
     
     /**
+     * @dev Calculate trading fee for a given amount
+     * @param amount Amount to calculate fee for
+     * @return fee Calculated fee amount
+     */
+    function _calculateFee(uint256 amount) internal pure returns (uint256 fee) {
+        return (amount * TRADING_FEE) / FEE_DENOMINATOR;
+    }
+    
+    /**
      * @dev Internal function to safely transferFrom ERC20 tokens
      * @param token Token contract address
      * @param from Source address
@@ -445,6 +623,12 @@ contract TaskMarket {
         (bool success, bytes memory data) = token.call(
             abi.encodeWithSignature("transferFrom(address,address,uint256)", from, to, amount)
         );
+        
+        // Debug: revert if transfer fails
+        if (!success) {
+            revert("TaskMarket: Transfer failed");
+        }
+        
         return success && (data.length == 0 || abi.decode(data, (bool)));
     }
 }

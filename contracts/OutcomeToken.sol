@@ -10,7 +10,7 @@ contract OutcomeToken {
     // ERC20 Basic Variables
     string public name;
     string public symbol;
-    uint8 public constant decimals = 18;
+    uint8 public constant decimals = 6; // Cambiado de 18 a 6 para consistencia con USDC
     uint256 public totalSupply;
     
     // Owner who can mint tokens (will be the TaskMarket contract)
