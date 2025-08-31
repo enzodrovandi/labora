@@ -1,128 +1,193 @@
-# 🔮 Labora: A Futarchy-Based Freelance Marketplace
+# Labora: Futarchy-Based Freelance Marketplace
 
 **Tagline:** Don't set prices. Let the market discover them.
 
-## 📜 Project Summary
+## Overview
 
 **Labora** is a revolutionary freelance platform that replaces the inefficient process of setting fixed prices for tasks. Instead of clients guessing the value of work, we use a decentralized prediction market to let the collective wisdom of the market discover the true cost and feasibility of any given task.
 
-This project is built on the **Base** blockchain and is inspired by the principles of Futarchy and the Austrian School of Economics.
+### Current Status: **FULLY FUNCTIONAL**
 
-## ✅ **Estado Actual: COMPLETAMENTE FUNCIONAL**
+- **Prediction markets** with bidirectional trading
+- **Enhanced AMM algorithm** inspired by Polymarket
+- **Complete frontend** with modern UI
+- **Automatic reward system**
+- **Multi-user** simultaneous trading
 
-### 🎯 **Funcionalidades Implementadas y Probadas:**
-- ✅ **Creación de mercados** con criterios objetivos
-- ✅ **Trading bidireccional** (compra/venta de tokens SUCCESS/FAILURE)
-- ✅ **Entrega de trabajo** con URL/descripción
-- ✅ **Resolución objetiva** basada en criterios
-- ✅ **Reclamación de ganancias** automática
-- ✅ **P&L en tiempo real** con cálculo de ganancias/pérdidas
-- ✅ **Salida de posición** inteligente
-- ✅ **Multi-usuario** con trading simultáneo
-- ✅ **Frontend completo** con UI intuitiva
+## Problems We Solve
 
-### 🚀 **Cómo Probar el Sistema:**
+### 1. The Economic Calculation Problem (Ludwig von Mises)
+A client setting a fixed price for a complex task acts as a central planner. They lack the necessary information to determine a "correct" price. **Labora solves this** by creating a market mechanism where the price (in this case, the probability of completion) is discovered dynamically through the voluntary actions of many individuals with distributed knowledge.
 
-#### **1. Iniciar el Sistema:**
+### 2. Subjective Theory of Value (Carl Menger)
+The platform operates on the principle that value is subjective. A task's "price" isn't an objective number, but an equilibrium point reached through the interaction of:
+- The client's valuation (the reward)
+- The freelancers' valuation (effort vs reward)
+- The speculators' valuation (perceived risk and opportunity)
+
+## How It Works: Core Mechanism
+
+### 1. Fund a Reward, Not a Price
+A client posts a task with clear completion criteria and funds a **Reward Pool** (e.g., 1,000 USDC). They are not setting a price; they are stating the maximum they are willing to pay for a successful outcome.
+
+### 2. Create the Market
+The platform automatically creates a prediction market for the task with two outcome tokens: `TASK_SUCCESS` and `TASK_FAILURE`. The key rule is that 1 `SUCCESS` token + 1 `FAILURE` token can always be redeemed for 1 USDC from the trading pool.
+
+### 3. Price Discovery in Action
+The market opens for trading. Freelancers, clients, and speculators can buy and sell these tokens.
+- The price of the `TASK_SUCCESS` token acts as a real-time probability of the task's completion.
+- **Low Price Signal ($0.20):** The market signals that the reward is too low, the scope is unclear, or the required skills are too rare.
+- **High Price Signal ($0.90):** The market signals high confidence, attracting skilled freelancers.
+
+### 4. Execution & Resolution
+A freelancer completes the task. A designated `resolver` verifies the work.
+- **On Success:** The market resolves to "Success." The freelancer claims the entire **Reward Pool**. Traders holding `TASK_SUCCESS` tokens can redeem each for 1 USDC.
+- **On Failure:** The Reward Pool returns to the client. Traders holding `TASK_FAILURE` tokens redeem each for 1 USDC.
+
+## Technical Architecture
+
+### Smart Contracts
+- **TaskMarket.sol**: Main contract managing individual markets
+- **OutcomeToken.sol**: ERC20 tokens for SUCCESS/FAILURE outcomes
+- **MarketFactory.sol**: Factory for creating new markets
+
+### AMM Algorithm (Automated Market Maker)
+```solidity
+// Price formula based on liquidity pools
+uint256 successPrice = (successPool * 100) / (successPool + failurePool);
+uint256 failurePrice = (failurePool * 100) / (successPool + failurePool);
+```
+
+### Technical Features
+- **Trading Fees**: 0.3% per transaction
+- **Decimals**: 6 (USDC compatible)
+- **Virtual Liquidity**: Scalable initial pools
+- **Automatic Resolution**: Based on objective criteria
+
+## Quick Start
+
+### Prerequisites
+- Node.js 16+
+- MetaMask
+- Git
+
+### Installation
 ```bash
-# Terminal 1: Iniciar nodo Hardhat
+# Clone repository
+git clone <REPO_URL>
+cd labora
+
+# Install dependencies
+npm install
+cd frontend && npm install && cd ..
+
+# Compile contracts
+npx hardhat compile
+```
+
+### Run Complete System
+```bash
+# Terminal 1: Start Hardhat node
 npx hardhat node
 
-# Terminal 2: Desplegar contratos
+# Terminal 2: Deploy contracts
 npx hardhat run scripts/deploy.js --network localhost
 
-# Terminal 3: Iniciar frontend
+# Terminal 3: Start frontend
 cd frontend && npm start
 ```
 
-#### **2. Probar Funcionalidades:**
+### Configure MetaMask
+- **Network**: Hardhat Local
+- **RPC URL**: http://127.0.0.1:8545
+- **Chain ID**: 31337
+
+## Testing
+
+### Complete System Test
 ```bash
-# Prueba completa del flujo
 npx hardhat run scripts/test-complete-flow.js --network localhost
+```
 
-# Simulación multi-usuario intensiva
+### Multi-User Simulation
+```bash
 npx hardhat run scripts/multi-user-simulation.js --network localhost
+```
 
-# Prueba de P&L y trading
+### P&L Test
+```bash
 npx hardhat run scripts/test-pnl.js --network localhost
 ```
 
-#### **3. Acceso al Frontend:**
-- **URL**: http://localhost:3000
-- **Red**: Hardhat Local (Chain ID: 31337)
-- **Cuentas**: Usar las cuentas de prueba configuradas
+## Technology Stack
 
-## 🧠 The Austrian Economics Connection
+### Backend
+- **Blockchain**: Base (Ethereum L2)
+- **Smart Contracts**: Solidity 0.8.19
+- **Framework**: Hardhat
+- **Testing**: JavaScript/Node.js
 
-Labora is a direct response to fundamental economic problems:
+### Frontend
+- **Framework**: React 19 + TypeScript
+- **Web3**: ethers.js 6.13.4
+- **UI**: Tailwind CSS + Radix UI
+- **Design**: Modern and responsive
 
-1.  **The Economic Calculation Problem (Ludwig von Mises):** A client setting a fixed price for a complex task is acting as a central planner. They lack the necessary information to determine a "correct" price. **Labora solves this** by creating a market mechanism where the price (in this case, the probability of completion) is discovered dynamically through the voluntary actions of many individuals with distributed knowledge.
-2.  **Subjective Theory of Value (Carl Menger):** The platform operates on the principle that value is subjective. A task's "price" isn't an objective number, but an equilibrium point reached through the interaction of the client's valuation (the reward), the freelancers' valuation (the effort vs. reward), and the speculators' valuation (the perceived risk and opportunity). Every trade is a wealth-creating event based on these subjective beliefs.
+### Tokens
+- **Standard**: ERC20
+- **Decimals**: 6 (USDC compatible)
+- **Functionality**: Controlled mint/burn
 
-## ⚙️ How It Works: The Core Mechanism
+## Use Cases
 
-1.  **Fund a Reward, Not a Price:** A client posts a task with clear completion criteria and funds a **Reward Pool** (e.g., 1,000 USDC). They are not setting a price; they are stating the maximum they are willing to pay for a successful outcome.
+### For Clients
+- Post tasks with clear criteria
+- Receive real-time market feedback
+- Pay only for successful outcomes
 
-2.  **Create the Market:** The platform automatically creates a prediction market for the task with two outcome tokens: `TASK_SUCCESS` and `TASK_FAILURE`. The key rule is that 1 `SUCCESS` token + 1 `FAILURE` token can always be redeemed for 1 USDC from the trading pool.
+### For Freelancers
+- See opportunities with market prices
+- Compete based on skills, not prices
+- Receive automatic payments upon completion
 
-3.  **Price Discovery in Action:** The market opens for trading. Freelancers, clients, and speculators can buy and sell these tokens.
-    * The price of the `TASK_SUCCESS` token acts as a real-time probability of the task's completion for the stated reward.
-    * **Low Price Signal (`$0.20`):** The market signals that the reward is too low, the scope is unclear, or the required skills are too rare. The client receives instant, honest feedback.
-    * **High Price Signal (`$0.90`):** The market signals high confidence, attracting skilled freelancers to execute the work and claim the reward.
+### For Traders
+- Speculate on project viability
+- Earn rewards for correct predictions
+- Provide market liquidity
 
-4.  **Execution & Resolution:** A freelancer completes the task. A designated `resolver` (e.g., the client, a neutral third party) verifies the work.
-    * **On Success:** The market resolves to "Success." The freelancer who did the work claims the entire **1,000 USDC Reward Pool**. Traders holding `TASK_SUCCESS` tokens can redeem each for 1 USDC from the trading pool.
-    * **On Failure:** The Reward Pool is returned to the client. Traders holding `TASK_FAILURE` tokens redeem each for 1 USDC.
+## System Benefits
 
-## 🛠️ Tech Stack
+### Market Efficiency
+- Dynamically discovered prices
+- Efficiently used distributed information
+- Aligned incentives for all participants
 
-* **Blockchain:** Base (Ethereum L2)
-* **Smart Contracts:** Solidity
-* **Development Framework:** Hardhat
-* **Frontend:** React / TypeScript, ethers.js
-* **UI:** CSS3 con diseño moderno y responsive
-* **Tokens:** ERC20 para outcome tokens y reward
+### Transparency
+- All trades are public
+- Real-time prices
+- Objective criteria-based resolution
 
-## 📊 **Resultados de Pruebas Recientes:**
+### Automation
+- Automatic payments
+- Programmatic resolution
+- No intermediaries
 
-### 🎯 **Prueba Completa del Sistema:**
-- ✅ Mercado creado y financiado
-- ✅ Trading realizado: 1,800 TUSDC total invertido
-- ✅ Proyecto resuelto como EXITOSO
-- ✅ Ganancias reclamadas: 1,800 TUSDC
-- ✅ Freelancer recompensado: 5,000 TUSDC
+## Future Development
 
-### 🎲 **Simulación Multi-Usuario:**
-- ✅ 4 traders actuando simultáneamente
-- ✅ 3 rondas de trading intensivo
-- ✅ Precios dinámicos: SUCCESS 51% | FAILURE 48%
-- ✅ Resolución final con ganancias reales
+### Phase 2: Scalability
+- Multi-blockchain integration
+- Decentralized reputation system
+- Freelancer insurance markets
 
-### 📈 **Prueba de P&L:**
-- ✅ Trading bidireccional funcionando
-- ✅ Cálculo de P&L en tiempo real
-- ✅ ROI positivo: +11,017% en pruebas
-- ✅ Salida de posición inteligente
+### Phase 3: Governance
+- DAO for protocol decisions
+- Proposal and voting system
+- Fee distribution to holders
 
-## 🚀 Getting Started
+## License
 
-```bash
-# Clone, install, and run the project
-git clone <YOUR_REPO_URL>
-cd labora
-npm install
-npx hardhat compile
-npx hardhat node
-npx hardhat run scripts/deploy.js --network localhost
-cd frontend && npm install && npm start
-```
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
 
-## 🎊 **¡Sistema Listo para Demo!**
+---
 
-El proyecto Labora está **100% funcional** y listo para:
-- ✅ **Demostraciones en vivo** con trading real
-- ✅ **Presentaciones técnicas** completas
-- ✅ **Pruebas de usuario** intensivas
-- ✅ **Hackathon submissions** ganadoras
-
-**¡Felicidades! Has construido una plataforma revolucionaria que combina freelancing con mercados de predicción avanzados de manera exitosa!** 🎉
+**Labora** represents the convergence of traditional freelancing with advanced prediction markets, creating a more efficient, transparent, and fair ecosystem for all participants.
